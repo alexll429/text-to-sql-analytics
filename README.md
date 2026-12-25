@@ -39,6 +39,26 @@
 
 ## 快速开始（M1）
 
+### 最省事的方式（推荐）
+
+在项目根目录打开 PowerShell，依次执行：
+
+```powershell
+.\scripts\init-db.ps1     # 按提示输入 MySQL root 密码；脚本会初始化数据库、创建只读账号并写入 .env.local
+.\scripts\run-local.ps1    # 加载 .env.local 并启动 Spring Boot
+```
+
+`init-db.ps1` 只需要你输入有管理员权限的 MySQL root 密码；它不会把 root 密码写入任何文件，
+生成的 `analyst_ro` 随机密码只保存在被 Git 忽略的 `.env.local` 中。
+启动后另开一个终端验证：
+
+```powershell
+curl.exe http://localhost:8080/api/ping
+curl.exe http://localhost:8080/api/demo/top-products
+```
+
+下面是不使用脚本时的手工步骤，供你了解每一步在做什么。
+
 ### 1. 初始化演示数据库
 
 在项目根目录打开 PowerShell，用你有权限的 MySQL 管理员账号执行（会提示输入密码）：
@@ -134,6 +154,9 @@ M2 开始会补充：
 │  ├─ seed.sql
 │  ├─ generate_seed.py
 │  └─ create_readonly_user.sql.example
+├─ scripts/
+│  ├─ init-db.ps1
+│  └─ run-local.ps1
 ├─ docs/architecture.png
 └─ README.md
 ```
