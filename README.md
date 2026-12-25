@@ -7,7 +7,7 @@
 
 ## 当前进度
 
-**M1 已完成；M2 核心链路已实现并测试（2026-12-25）。真实大模型调用尚待 DEEPSEEK_API_KEY 验证。**
+**M1、M2 已完成；M2 已用真实 DeepSeek API 验证通过（2026-12-25）。**
 
 - [x] Spring Boot 3.5.16 工程（Maven，Java 17）
 - [x] Maven Wrapper（`mvnw` / `mvnw.cmd`），首次运行会自动下载 Maven 3.9.16
@@ -23,7 +23,7 @@
 - [x] 17 个单元测试通过（SqlGuard 12、SqlExtractor 4、PromptBuilder 1）
 - [x] `mock-llm` 本地冒烟测试通过：`/api/ask` 返回 200、OK、5 行结果
 - [x] 默认配置（无 API Key）启动正常：`/api/ask` 返回 `LLM_UNAVAILABLE`，不会假装 AI 已工作
-- [ ] 真实 DeepSeek API 调用的端到端验证（需要 `DEEPSEEK_API_KEY` + `DEEPSEEK_ENABLED=true`）
+- [x] 真实 DeepSeek API 的端到端验证（`DEEPSEEK_API_KEY` + `DEEPSEEK_ENABLED=true`）
 - [ ] M3：多轮追问、歧义澄清、错误重试增强、审计与评测
 
 > `spring-ai-starter-model-deepseek` 已在 pom 中；默认 `DEEPSEEK_ENABLED=false`，所以项目可以不带 API Key 启动。
@@ -38,6 +38,9 @@
 - `GET /api/demo/top-products` 返回 200、rowCount=5：蓝牙音箱 2844.30、蓝牙耳机 1516.20、27英寸显示器 1169.10、智能手环 1136.20、双肩背包 995.00。
 - 本机 PATH 默认是 Java 8；`scripts/run-local.ps1` 会自动优先使用已安装的 JDK 17。
 - M2：`POST /api/ask`（mock-llm）返回 200、status=OK、rowCount=5；默认模式返回 200、status=ERROR、errorCode=`LLM_UNAVAILABLE`（当时未配置 Key）。
+- 真实 DeepSeek API 验证：`POST /api/ask` 返回 200、status=OK、rowCount=5（端到端 1271 ms，服务端 latencyMs=1150）；
+- 真实 DeepSeek 聚合题“2025 年 10 月有效订单数是多少？”返回 1 行：order_count=21；
+- 真实 DeepSeek 歧义题“最近销售怎么样？”返回 `CLARIFICATION_REQUIRED`，反问时间范围和指标，没有盲目生成 SQL。
 - `mvn test` 输出：Tests run: 17, Failures: 0, Errors: 0, Skipped: 0。
 
 ## 环境
@@ -178,8 +181,8 @@ $env:DEEPSEEK_ENABLED = "true"
 默认（未设置 `DEEPSEEK_ENABLED`）不会调用模型；`/api/ask` 会返回
 `status=ERROR`、`errorCode=LLM_UNAVAILABLE`，便于无 Key 时开发和测试。
 
-> 真实 API Key 的在线调用目前还没有在本机验证；拿到 Key 后先用上面的请求测试一次，
-> 确认返回的 SQL 合理、结果正确，再把该功能描述成“已验证”。
+> 已用真实 DeepSeek API 验证（2026-12-25）：销售额 Top 5、有效订单数、歧义澄清三条路径均通过。
+> 验证使用临时环境变量，未写入仓库。
 
 ### 接口与错误码
 
@@ -241,11 +244,10 @@ $env:DEEPSEEK_ENABLED = "true"
 
 ## 下一步
 
-1. **真实 DeepSeek 调用验证**：拿到 API Key 后用真实模型跑 `/api/ask`，检查 SQL 与结果；
-2. 多轮上下文（`conversationId`）与更完整的歧义澄清；
-3. 把数据库错误反馈给模型、最多重试 2 次（每次重试都重新过 SqlGuard）；
-4. M4 评测集（30–50 条问题）与结果准确率、拦截率、P95、token 用量报告；
-5. 审计落库、Micrometer 指标、Testcontainers 集成测试、GitHub Actions、Docker Compose。
+1. 多轮上下文（`conversationId`）与更完整的歧义澄清；
+2. 把数据库错误反馈给模型、最多重试 2 次（每次重试都重新过 SqlGuard）；
+3. M4 评测集（30–50 条问题）与结果准确率、拦截率、P95、token 用量报告；
+4. 审计落库、Micrometer 指标、Testcontainers 集成测试、GitHub Actions、Docker Compose。
 
 ## 安全提醒
 
