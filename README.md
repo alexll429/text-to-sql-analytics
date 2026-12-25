@@ -1,13 +1,13 @@
 # Text-to-SQL 数据分析平台
 
-> Java 17 · Spring Boot 3.5.16 · Spring AI 1.1.8（M2 接入）· MySQL 8 · Maven
+> Java 17 · Spring Boot 3.5.16 · Spring AI 1.1.8 · MySQL 8 · Maven
 >
 > 个人学习项目 / 求职项目。详细设计与 6 周计划见
 > [项目计划书](../简历优化交付/Text-to-SQL数据分析平台-项目计划书.docx)。
 
 ## 当前进度
 
-**M1（地基 + 固定 SQL）已完成并验证（2026-12-25）。**
+**M1 已完成；M2 核心链路已实现并测试（2026-12-25）。真实大模型调用尚待 DEEPSEEK_API_KEY 验证。**
 
 - [x] Spring Boot 3.5.16 工程（Maven，Java 17）
 - [x] Maven Wrapper（`mvnw` / `mvnw.cmd`），首次运行会自动下载 Maven 3.9.16
@@ -18,10 +18,16 @@
 - [x] M1 固定 SQL 接口 `GET /api/demo/top-products`（使用只读账号查询）
 - [x] 在本机 MySQL 中执行 `init.sql` / `seed.sql` 并创建 `analyst_ro`
 - [x] 用真实数据库验证 `/api/demo/top-products`
-- [ ] M2：接入 Spring AI、实现 `/api/ask`、SqlGuard、评测
+- [x] M2：添加 `spring-ai-starter-model-deepseek`、`jsqlparser` 5.4
+- [x] `POST /api/ask`：Schema 读取、Prompt 构造、模型适配、SQL 提取、SqlGuard、只读执行
+- [x] 17 个单元测试通过（SqlGuard 12、SqlExtractor 4、PromptBuilder 1）
+- [x] `mock-llm` 本地冒烟测试通过：`/api/ask` 返回 200、OK、5 行结果
+- [x] 默认配置（无 API Key）启动正常：`/api/ask` 返回 `LLM_UNAVAILABLE`，不会假装 AI 已工作
+- [ ] 真实 DeepSeek API 调用的端到端验证（需要 `DEEPSEEK_API_KEY` + `DEEPSEEK_ENABLED=true`）
+- [ ] M3：多轮追问、歧义澄清、错误重试增强、审计与评测
 
-> 当前版本没有把 AI 模型接入放进 pom；Spring AI 的 BOM 已准备好（1.1.8），
-> 在 M2 再添加 `spring-ai-starter-model-deepseek`（或其他模型 starter）并配置 API Key。
+> `spring-ai-starter-model-deepseek` 已在 pom 中；默认 `DEEPSEEK_ENABLED=false`，所以项目可以不带 API Key 启动。
+> 使用 `mock-llm` profile 时返回的是本地固定 SQL 测试桩，**不是大模型输出**，只用于验证链路。
 
 本机 smoke test（2026-12-25）：
 
@@ -31,6 +37,8 @@
 - 只读账号 `analyst_ro` 查询成功；直接用该账号执行 UPDATE 被 MySQL 拒绝（ERROR 1142）；
 - `GET /api/demo/top-products` 返回 200、rowCount=5：蓝牙音箱 2844.30、蓝牙耳机 1516.20、27英寸显示器 1169.10、智能手环 1136.20、双肩背包 995.00。
 - 本机 PATH 默认是 Java 8；`scripts/run-local.ps1` 会自动优先使用已安装的 JDK 17。
+- M2：`POST /api/ask`（mock-llm）返回 200、status=OK、rowCount=5；默认模式返回 200、status=ERROR、errorCode=`LLM_UNAVAILABLE`（当时未配置 Key）。
+- `mvn test` 输出：Tests run: 17, Failures: 0, Errors: 0, Skipped: 0。
 
 ## 环境
 
@@ -134,18 +142,69 @@ LIMIT 5;
 成功的响应会包含 `sql`、`rowCount` 和 `rows`。如果数据库尚未准备好，接口会返回
 `503` 以及「数据库暂不可用」的提示；不会伪装成查询成功。
 
-### 4. 运行测试
+## M2：`/api/ask` 怎么用
+
+### 不调用真实大模型：`mock-llm` 本地验证
+
+`mock-llm` 是验证链路用的本地测试桩，返回固定 SQL，**不是大模型输出**：
+
+```powershell
+$env:SPRING_PROFILES_ACTIVE = "mock-llm"
+.\scripts\run-local.ps1
+```
+
+另开一个 PowerShell 窗口发请求（用 UTF-8 字节发送中文问题）：
+
+```powershell
+$body = @{ question = "2025 年 10 月销售额最高的 5 个商品是什么？" } | ConvertTo-Json
+$bytes = [Text.Encoding]::UTF8.GetBytes($body)
+Invoke-RestMethod -Uri http://localhost:8080/api/ask -Method Post `
+  -ContentType "application/json; charset=utf-8" -Body $bytes
+```
+
+本机已验证：返回 HTTP 200、`status=OK`、`rowCount=5`，并且能看到生成的 SQL、中文字段名和结果行。
+
+### 使用真实 DeepSeek 模型
+
+需要 DeepSeek API Key。**不要把 Key 写进代码或提交 Git。**
+
+```powershell
+$env:DEEPSEEK_API_KEY = "你的 DeepSeek API Key"
+$env:DEEPSEEK_ENABLED = "true"
+.\scripts\run-local.ps1
+```
+
+也可以把 `DEEPSEEK_API_KEY=...`、`DEEPSEEK_ENABLED=true` 追加到 .env.local（已被 Git 忽略）。
+默认（未设置 `DEEPSEEK_ENABLED`）不会调用模型；`/api/ask` 会返回
+`status=ERROR`、`errorCode=LLM_UNAVAILABLE`，便于无 Key 时开发和测试。
+
+> 真实 API Key 的在线调用目前还没有在本机验证；拿到 Key 后先用上面的请求测试一次，
+> 确认返回的 SQL 合理、结果正确，再把该功能描述成“已验证”。
+
+### 接口与错误码
+
+- `POST /api/ask`，请求体：`{ "question": "中文问题" }`
+- 响应主要字段：`traceId`、`status`、`sql`、`columns`、`rows`、`rowCount`、`truncated`、`explanation`、`errorCode`、`message`、`latencyMs`
+- `status` 可能为 `OK`、`BLOCKED`、`CLARIFICATION_REQUIRED`、`ERROR`
+- 目前已实现的错误码：`SQL_BLOCKED`、`LLM_UNAVAILABLE`、`LLM_FAILED`、`LLM_INVALID_OUTPUT`、`QUERY_FAILED`、`QUERY_TIMEOUT`、`CLARIFICATION_REQUIRED`、`INTERNAL_ERROR`
+
+### M2 已实现的保护
+
+- `SchemaService`：从 `information_schema.columns` 读取白名单表的真实字段；
+- `PromptBuilder`：system prompt + schema + 指标口径 + few-shot，全部从 classpath 读取；
+- `SqlGuard`：JSqlParser AST 解析，只允许单条 SELECT、表白名单、禁止系统库、禁止 `SLEEP/LOAD_FILE/INTO OUTFILE/FOR UPDATE` 等；解析失败直接拒绝；
+- 外层再包一层 `LIMIT maxRows+1`（当前 201），`QueryService` 最多返回 200 行并标记 `truncated`；
+- 数据库查询超时 5 秒，JDBC 最大行数限制，连接使用只读账号；
+- 每个请求生成 traceId 并打日志；模型输出先尝试识别以 `CLARIFY:` 开头的澄清回复。
+
+### 运行测试
 
 ```powershell
 .\mvnw.cmd test
 ```
 
-M1 阶段还没有加入 Testcontainers 集成测试（本机未安装 Docker，且 M2 之前先保证最小链路）。
-M2 开始会补充：
-
-- 模型调用接口的 mock 测试；
-- `SqlGuard` 的安全单元测试；
-- M4 的评测集与回归脚本。
+本机当前结果：**17 个测试全部通过**（SqlGuard 12、SqlExtractor 4、PromptBuilder 1）。
+还没有加入 Testcontainers 集成测试和 M4 的评测集；它们排在后续里程碑。
 
 ## 目录
 
@@ -156,8 +215,18 @@ M2 开始会补充：
 ├─ src/main/java/com/xule/text2sql/
 │  ├─ Text2SqlApplication.java
 │  ├─ system/PingController.java
-│  └─ demo/DemoQueryController.java
-├─ src/main/resources/application.yml
+│  ├─ demo/DemoQueryController.java
+│  ├─ ask/          # AskController、AskService、请求/响应 DTO
+│  ├─ schema/       # SchemaService（读 information_schema）
+│  ├─ prompt/       # PromptBuilder
+│  ├─ llm/          # SqlGenerator、SpringAiSqlGenerator、MockSqlGenerator
+│  ├─ guard/        # SqlGuard、SqlExtractor、GuardResult
+│  ├─ query/        # QueryService、QueryResult
+│  └─ config/       # Text2SqlProperties
+├─ src/main/resources/
+│  ├─ application.yml
+│  └─ prompts/      # system.txt、metrics.txt、few-shot.txt
+├─ src/test/java/... # SqlGuard / SqlExtractor / PromptBuilder 测试
 ├─ db/
 │  ├─ init.sql
 │  ├─ seed.sql
@@ -170,21 +239,17 @@ M2 开始会补充：
 └─ README.md
 ```
 
-## 下一步（M2）
+## 下一步
 
-1. 用真实数据验证 M1 的 `GET /api/demo/top-products`；
-2. 在 `pom.xml` 增加 `spring-ai-starter-model-deepseek`；
-3. 实现：
-   - `AskOrchestrator` + `POST /api/ask`
-   - `SchemaService`：从 `information_schema` 读表结构
-   - `PromptBuilder`：schema + 指标口径 + few-shot
-   - `SqlGuard`：先只允许 SELECT/单语句/白名单表，解析失败直接拒绝
-   - 只读执行、结果返回、错误码
-4. 先让模型生成的 SQL **只展示不执行**，验证后再接入安全执行。
+1. **真实 DeepSeek 调用验证**：拿到 API Key 后用真实模型跑 `/api/ask`，检查 SQL 与结果；
+2. 多轮上下文（`conversationId`）与更完整的歧义澄清；
+3. 把数据库错误反馈给模型、最多重试 2 次（每次重试都重新过 SqlGuard）；
+4. M4 评测集（30–50 条问题）与结果准确率、拦截率、P95、token 用量报告；
+5. 审计落库、Micrometer 指标、Testcontainers 集成测试、GitHub Actions、Docker Compose。
 
 ## 安全提醒
 
-- 应用运行只使用 `analyst_ro` 只读账号，不使用 root。
-- 不要把 API Key、数据库密码写进代码、README 或 Git 提交。
+- 应用运行只使用 `analyst_ro` 只读账号，不使用 root；root 只用于一次性的 `init-db.ps1` 管理操作。
+- 不要把 API Key、数据库密码写进代码、README 或 Git 提交；`.env.local` 已被忽略。
 - 演示数据全部是合成数据，不含真实个人信息。
-- 还没有 SqlGuard 之前，不要把模型生成的 SQL 直接执行。
+- SqlGuard 和只读账号已经接入；但真实大模型尚未验证，且 M3 的重试/审计/评测还在后面。

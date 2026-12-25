@@ -17,6 +17,17 @@ spring:
   sql:
     init:
       mode: never
+  ai:
+    deepseek:
+      # Put the real key in the DEEPSEEK_API_KEY environment variable, never in Git.
+      api-key: "${DEEPSEEK_API_KEY:not-configured}"
+      chat:
+        # Set DEEPSEEK_ENABLED=true (and DEEPSEEK_API_KEY) to enable the real model call.
+        # Disabled by default so the project starts and can be tested without an API key.
+        enabled: "${DEEPSEEK_ENABLED:false}"
+        options:
+          model: deepseek-chat
+          temperature: 0
 
 server:
   port: ${SERVER_PORT:8080}
@@ -32,12 +43,13 @@ management:
     health:
       show-details: never
 
-# M2: after adding spring-ai-starter-model-deepseek to pom.xml, configure the model here
-# and keep the API key in an environment variable (never in this file).
-# spring:
-#   ai:
-#     deepseek:
-#       api-key: ${DEEPSEEK_API_KEY}
-#       chat:
-#         options:
-#           model: deepseek-chat
+text2sql:
+  allowed-schema: analytics_demo
+  allowed-tables:
+    - customers
+    - products
+    - orders
+    - order_items
+  max-rows: 200
+  query-timeout-seconds: 5
+  max-sql-length: 4000

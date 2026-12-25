@@ -1,0 +1,9 @@
+指标口径（必须遵守）：
+- 有效订单：orders.status = 'PAID' 的订单。订单量和销售额默认只统计有效订单，不包含 REFUNDED 和 CANCELLED。
+- 销售额：有效订单对应的 SUM(order_items.quantity * order_items.unit_price)。不得使用 products.price 作为成交金额。
+- 订单量：有效订单的 COUNT(DISTINCT orders.id)。不得用 order_items 行数冒充订单数。
+- 客单价：销售额 / 订单量；订单量为 0 时不计算（返回 NULL 或说明无法计算）。
+- 退款订单数：orders.status = 'REFUNDED' 的订单数。
+- 时间口径：按 orders.created_at，采用左闭右开区间 [start, end)。"2025 年 10 月" = 2025-10-01 00:00:00 至 2025-11-01 00:00:00 之前。
+- 华东地区（演示口径）：customers.city IN ('上海','杭州','南京','苏州')。
+- 有多表关联时，订单、明细、商品、客户分别使用表名 orders、order_items、products、customers，并显式写 JOIN 条件。

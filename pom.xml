@@ -57,14 +57,15 @@
             <artifactId>mysql-connector-j</artifactId>
             <scope>runtime</scope>
         </dependency>
-
-        <!-- M2 (Week 2): add the model starter, e.g.
         <dependency>
             <groupId>org.springframework.ai</groupId>
             <artifactId>spring-ai-starter-model-deepseek</artifactId>
         </dependency>
-        and configure the API key through an environment variable.
-        The BOM above is already in place so the version is managed. -->
+        <dependency>
+            <groupId>com.github.jsqlparser</groupId>
+            <artifactId>jsqlparser</artifactId>
+            <version>5.4</version>
+        </dependency>
 
         <dependency>
             <groupId>org.springframework.boot</groupId>
