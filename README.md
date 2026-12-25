@@ -7,7 +7,7 @@
 
 ## 当前进度
 
-**M1（地基 + 固定 SQL）已完成工程准备，数据库初始化需要本机 MySQL 管理员权限。**
+**M1（地基 + 固定 SQL）已完成并验证（2026-12-25）。**
 
 - [x] Spring Boot 3.5.16 工程（Maven，Java 17）
 - [x] Maven Wrapper（`mvnw` / `mvnw.cmd`），首次运行会自动下载 Maven 3.9.16
@@ -16,8 +16,8 @@
 - [x] 只读账号创建示例 `db/create_readonly_user.sql.example`
 - [x] 无数据库依赖的 `/api/ping` 接口
 - [x] M1 固定 SQL 接口 `GET /api/demo/top-products`（使用只读账号查询）
-- [ ] 在本机 MySQL 中执行 `init.sql` / `seed.sql` 并创建 `analyst_ro`
-- [ ] 用真实数据库验证 `/api/demo/top-products`
+- [x] 在本机 MySQL 中执行 `init.sql` / `seed.sql` 并创建 `analyst_ro`
+- [x] 用真实数据库验证 `/api/demo/top-products`
 - [ ] M2：接入 Spring AI、实现 `/api/ask`、SqlGuard、评测
 
 > 当前版本没有把 AI 模型接入放进 pom；Spring AI 的 BOM 已准备好（1.1.8），
@@ -27,8 +27,10 @@
 
 - `mvn package`（JDK 17）成功；
 - `GET /api/ping` 返回 200：`{"status":"UP","service":"text-to-sql-analytics","version":"0.1.0-SNAPSHOT"}`；
-- 数据库未初始化时，`GET /api/demo/top-products` 返回 503 + 明确提示，而不是假装成功。
-- 当前唯一需要你本机操作的一步是：用 MySQL 管理员账号执行下一节的初始化脚本。
+- 数据库已初始化：20 个客户、20 个商品、100 条订单（80 PAID / 10 REFUNDED / 10 CANCELLED）、200 条订单明细；
+- 只读账号 `analyst_ro` 查询成功；直接用该账号执行 UPDATE 被 MySQL 拒绝（ERROR 1142）；
+- `GET /api/demo/top-products` 返回 200、rowCount=5：蓝牙音箱 2844.30、蓝牙耳机 1516.20、27英寸显示器 1169.10、智能手环 1136.20、双肩背包 995.00。
+- 本机 PATH 默认是 Java 8；`scripts/run-local.ps1` 会自动优先使用已安装的 JDK 17。
 
 ## 环境
 
