@@ -57,3 +57,6 @@ text2sql:
 observability:
   # JSON-lines audit trail; git-ignored. Set AUDIT_FILE to override.
   audit-file: ${AUDIT_FILE:logs/audit.jsonl}
+  rate-limit:
+    max-requests: ${RATE_LIMIT_MAX_REQUESTS:30}
+    window-seconds: ${RATE_LIMIT_WINDOW_SECONDS:60}

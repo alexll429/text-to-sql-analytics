@@ -8,6 +8,9 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.mock.web.MockFilterChain;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xule.text2sql.ask.AskResponse;
@@ -59,5 +62,39 @@ class ObservabilityTest {
         assertThat(entry.containsKey("apiKey")).isFalse();
         assertThat(entry.containsKey("password")).isFalse();
         assertThat(entry.containsKey("prompt")).isFalse();
+    }
+
+    @Test
+    void rateLimiterAllowsRequestsUpToLimitPerClient() {
+        AskRateLimiter limiter = new AskRateLimiter(2, 60);
+
+        assertThat(limiter.tryAcquire("127.0.0.1")).isTrue();
+        assertThat(limiter.tryAcquire("127.0.0.1")).isTrue();
+        assertThat(limiter.tryAcquire("127.0.0.1")).isFalse();
+        assertThat(limiter.tryAcquire("10.0.0.2")).isTrue();
+    }
+
+    @Test
+    void rateLimitFilterReturns429WithJsonForExcessAskRequests() throws Exception {
+        AskRateLimiter limiter = new AskRateLimiter(1, 60);
+        AskRateLimitFilter filter = new AskRateLimitFilter(limiter, new ObjectMapper());
+
+        MockHttpServletRequest first = new MockHttpServletRequest("POST", "/api/ask");
+        first.setRemoteAddr("127.0.0.1");
+        MockHttpServletResponse firstResponse = new MockHttpServletResponse();
+        MockFilterChain firstChain = new MockFilterChain();
+        filter.doFilter(first, firstResponse, firstChain);
+        assertThat(firstChain.getRequest()).isNotNull();
+        assertThat(firstResponse.getStatus()).isEqualTo(200);
+
+        MockHttpServletRequest second = new MockHttpServletRequest("POST", "/api/ask");
+        second.setRemoteAddr("127.0.0.1");
+        MockHttpServletResponse secondResponse = new MockHttpServletResponse();
+        MockFilterChain secondChain = new MockFilterChain();
+        filter.doFilter(second, secondResponse, secondChain);
+        assertThat(secondResponse.getStatus()).isEqualTo(429);
+        assertThat(secondResponse.getHeader("Retry-After")).isEqualTo("60");
+        assertThat(secondResponse.getContentAsString()).contains("RATE_LIMITED");
+        assertThat(secondChain.getRequest()).isNull();
     }
 }

@@ -64,6 +64,9 @@ Get-Content .\logs\audit.jsonl -Tail 3
 
 `audit.jsonl` 每行一个 JSON；可用 `traceId` 对照控制台日志定位一次请求。
 
+补充：`POST /api/ask` 默认限流为 30 次/60 秒（每 IP）；若快速刷新/重发超过阈值，会收到
+HTTP 429 和 `RATE_LIMITED` 提示，等待 `Retry-After` 秒后恢复。`/api/ping` 与页面不受影响。
+
 ## 7. 评测（会消耗真实模型调用）
 
 先停止本地应用（或另开终端；评测不会启动 HTTP 服务）：

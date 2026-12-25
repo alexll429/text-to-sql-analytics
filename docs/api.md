@@ -85,6 +85,18 @@ M1 的固定 SQL：2025 年 10 月有效订单销售额 Top 5 商品。使用只
 HTTP 状态说明：`/api/ask` 的业务结果（包括 BLOCKED/ERROR/澄清）以 HTTP 200 + `status` 返回；
 请求体校验失败（空问题、超长等）由 Spring Validation 返回 HTTP 400。
 
+### 限流
+
+`POST /api/ask` 默认按客户端 IP 做 60 秒滑动窗口限流，最多 30 次；可用环境变量
+`RATE_LIMIT_MAX_REQUESTS`、`RATE_LIMIT_WINDOW_SECONDS`（或同名 Spring 配置）调整。
+超限时返回 HTTP 429、`Retry-After: <秒>`，响应体：
+
+```json
+{"timestamp":"2026-12-25T12:28:31.730Z","status":"ERROR","errorCode":"RATE_LIMITED","message":"请求过于频繁，请稍后再试。","latencyMs":0}
+```
+
+`GET /api/ping` 和静态页面不受限流影响。当前限流是单进程内存实现，重启会清空，生产环境应换成集中式限流。
+
 ## 评测命令（非 HTTP）
 
 ```powershell
