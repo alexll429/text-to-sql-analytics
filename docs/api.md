@@ -76,7 +76,7 @@ M1 的固定 SQL：2025 年 10 月有效订单销售额 Top 5 商品。使用只
 | CLARIFICATION_REQUIRED | `CLARIFICATION_REQUIRED` | 问题缺少时间/指标/对象，模型先反问；`message` 为澄清内容 |
 | BLOCKED | `SQL_BLOCKED` | SQL 未通过结构校验（写操作、多语句、系统库、危险函数、非白名单表等） |
 | ERROR | `LLM_UNAVAILABLE` | 未启用模型（缺少 `DEEPSEEK_API_KEY` / `DEEPSEEK_ENABLED=true`） |
-| ERROR | `LLM_FAILED` | 模型调用失败或返回空内容 |
+| ERROR | `LLM_FAILED` | 模型调用失败、超时或返回空内容（默认模型连接 5 秒 / 读取 30 秒；超时不会重试 10 次） |
 | ERROR | `LLM_INVALID_OUTPUT` | 模型返回内容为空，无法提取 SQL |
 | ERROR | `QUERY_FAILED` | SQL 执行失败，且已重试 2 次仍失败 |
 | ERROR | `QUERY_TIMEOUT` | 查询超过 5 秒（不重试） |
@@ -84,6 +84,9 @@ M1 的固定 SQL：2025 年 10 月有效订单销售额 Top 5 商品。使用只
 
 HTTP 状态说明：`/api/ask` 的业务结果（包括 BLOCKED/ERROR/澄清）以 HTTP 200 + `status` 返回；
 请求体校验失败（空问题、超长等）由 Spring Validation 返回 HTTP 400。
+
+模型侧超时：默认连接 5 秒、读取 30 秒，可用 `LLM_HTTP_CONNECT_TIMEOUT_MS` / `LLM_HTTP_READ_TIMEOUT_MS` 调整。
+Spring AI 的内部重试已设为 1 次，因此一次模型超时不会在后台反复重试十几分钟；最终返回 `status=ERROR`、`errorCode=LLM_FAILED`。
 
 ### 限流
 

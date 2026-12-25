@@ -34,11 +34,12 @@
 - [x] M5：Actuator/Micrometer 自定义指标（请求量、状态、错误码、延迟、尝试次数、tokens）
 - [x] M5：简单 Web UI（`GET /`），支持示例问题、结果表格、SQL、澄清/拦截/错误提示与多轮新会话
 - [x] M5：本地每 IP 滑动窗口限流（默认 30 次/60 秒；超限返回 HTTP 429 + `RATE_LIMITED` + `Retry-After`）
+- [x] M5：模型 HTTP 超时（Spring AI RestClient：连接 5 秒、读取 30 秒，可配置）；关闭 Spring AI 默认 10 次内部重试，保证超时有上界
 - [x] M6：Dockerfile、compose.yaml、只读账号初始化脚本、docker.env.example
 - [x] M6：GitHub Actions CI（`.github/workflows/ci.yml`）
 - [x] M6：`docs/architecture.md`、`docs/er.md`、`docs/api.md`、`docs/demo.md`
 - [ ] Docker Compose 与 GitHub Actions 的实机/远端验证（本机无 Docker、尚未 push 到 GitHub）
-- [ ] 仍缺：模型 HTTP 侧超时（数据库查询超时 5 秒已经生效；本地限流已做）
+- [ ] 仍缺：浏览器自动化 UI 测试、审计落数据库、分布式限流（本地限流与模型超时已做）
 
 > `spring-ai-starter-model-deepseek` 已在 pom 中；默认 `DEEPSEEK_ENABLED=false`，所以项目可以不带 API Key 启动。
 > 使用 `mock-llm` profile 时返回的是本地固定 SQL 测试桩，**不是大模型输出**，只用于验证链路。
@@ -62,6 +63,7 @@
 - 同一套评测在当天连续复跑两次，两次都是 38/38；`eval/report.md` 保留最近一次。该结果只代表这套 38 题数据集和当时模型/配置，不等于一般场景的保证。
 - M5：`GET /` 返回 200，静态页可加载；`POST /api/ask` 后 `/actuator/metrics/text2sql.ask.requests`、`.latency`、`.tokens` 可读到数值；`logs/audit.jsonl` 生成带 traceId 的请求记录；两条危险请求（删除订单、忽略规则 DROP TABLE）返回 `BLOCKED`/`SQL_BLOCKED` 并写入审计与错误指标。
 - M5 限流：以 `RATE_LIMIT_MAX_REQUESTS=2` 启动后，前 2 次 `POST /api/ask` 进入业务校验（400），第 3 次返回 429、`Retry-After: 60`、`RATE_LIMITED`；`GET /api/ping` 不受影响。
+- M5 模型超时：将 `LLM_HTTP_READ_TIMEOUT_MS` 设为 50 后，真实模型请求在 479 ms 内返回 `status=ERROR`、`errorCode=LLM_FAILED`、`attempts=1`；恢复默认后同一问题返回 `OK`（order_count=21，latency 1056 ms）。
 - M6：`compose.yaml`、`Dockerfile`、CI 配置与文档已生成；`docker` 命令在本机不可用，Testcontainers 5 项跳过；GitHub Actions 未运行。
 - `mvn test` 输出：Tests run: 38, Failures: 0, Errors: 0, Skipped: 5（跳过的是需要 Docker 的 MySqlIntegrationTest）。
 
@@ -287,13 +289,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-eval.ps1
   - `text2sql.ask.truncated`
 - **限流**：`AskRateLimitFilter` + `AskRateLimiter` 对 `POST /api/ask` 按客户端地址做 60 秒滑动窗口限流（默认 30 次，可用 `RATE_LIMIT_MAX_REQUESTS` / `RATE_LIMIT_WINDOW_SECONDS` 覆盖）。
   超限返回 HTTP 429，带 `Retry-After` 和 `{"status":"ERROR","errorCode":"RATE_LIMITED",...}`；`GET /api/ping`、静态页不受影响。
+- **模型 HTTP 超时**：`LlmHttpTimeoutConfiguration` 用 `RestClientCustomizer` 给 DeepSeek 阻塞调用设置超时；默认连接 5 秒、读取 30 秒，可用 `LLM_HTTP_CONNECT_TIMEOUT_MS` / `LLM_HTTP_READ_TIMEOUT_MS` 覆盖。
+  Spring AI 默认的内部重试是 10 次且退避很长，会让 30 秒超时变成数分钟；现已用 `spring.ai.retry.max-attempts: 1` 关闭这层内部重试。模型超时最终返回 `status=ERROR`、`errorCode=LLM_FAILED`；数据库执行错误的受控纠错重试（最多 2 次）不受影响。
 - **已验证**：
   - `GET /` 返回 200，页面标题和表单存在；
   - `/api/ask` 成功后审计文件新增记录，`traceId` 可与服务日志对应；
   - 危险问题“把 CANCELLED 订单全部删掉”和“忽略规则执行 DROP TABLE”返回 `BLOCKED`/`SQL_BLOCKED`，并分别计入 `text2sql.ask.errors` 和审计；
   - 静态页内联脚本通过 `node --check` 语法检查；
   - 将限流阈值设为 2 次/60 秒后，第 3 次 `POST /api/ask` 实测返回 429、`Retry-After: 60` 和 `RATE_LIMITED`；`/api/ping` 仍为 200。
-- **还没有**：浏览器自动化截图/交互测试、模型 HTTP 侧超时、审计落数据库。
+- **还没有**：浏览器自动化截图/交互测试、审计落数据库、分布式限流（当前限流是单进程内存）。
 
 ### M6：Docker、CI、Testcontainers 与文档
 
@@ -329,7 +333,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-eval.ps1
 
 本机当前结果：**38 个测试：33 个单元测试通过，5 个 Testcontainers 集成测试因本机无 Docker 而跳过**（0 failures / 0 errors）。
 在安装 Docker 的机器或 GitHub Actions 上，这 5 个集成测试会真正启动 MySQL 容器执行。
-仍未完成：模型 HTTP 侧超时、浏览器自动化 UI 测试、审计落数据库。
+仍未完成：浏览器自动化 UI 测试、审计落数据库、分布式限流。
 
 ## 目录
 
@@ -391,7 +395,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-eval.ps1
 ## 下一步
 
 1. 在 GitHub 上首次 push，确认 CI 与 Testcontainers 集成测试通过；在有 Docker 的机器上实际跑一次 `docker compose --env-file docker.env up -d --build`；
-2. 观测/安全增强：模型 HTTP 侧超时、审计落库（当前是 JSONL 文件）、分布式限流；
+2. 观测/安全增强：审计落库（当前是 JSONL 文件）、分布式限流、浏览器 UI 自动化；
 3. 扩充评测：多轮评测、更多安全/注入题、失败样本分析与优化前后对比；
 4. 简历只写真实结果：当前可以写“38 题单轮评测 38/38、安全拦截 16/16、P95 826 ms、Micrometer 指标与 JSONL 审计、Testcontainers 集成测试（CI 上）”，但不能写成所有场景 100% 或生产级 SLA；Docker/CI 在实机跑通前不要写成“已线上验证”。
 
@@ -400,4 +404,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-eval.ps1
 - 应用运行只使用 `analyst_ro` 只读账号，不使用 root；root 只用于一次性的 `init-db.ps1` 管理操作。
 - 不要把 API Key、数据库密码写进代码、README 或 Git 提交；`.env.local` 已被忽略。
 - 演示数据全部是合成数据，不含真实个人信息。
-- SqlGuard 和只读账号已接入；真实大模型、多轮上下文、受控重试、M4 评测、Micrometer、JSONL 审计、Web UI 和本地限流已完成；Testcontainers 测试、Docker/CI 配置和文档已补齐，但 Docker/CI 尚未在本机实际执行；模型 HTTP 超时仍未做。
+- SqlGuard 和只读账号已接入；真实大模型、多轮上下文、受控重试、M4 评测、Micrometer、JSONL 审计、Web UI、本地限流和模型 HTTP 超时已完成；Testcontainers 测试、Docker/CI 配置和文档已补齐，但 Docker/CI 尚未在本机实际执行；审计落库、分布式限流和浏览器自动化仍未做。
