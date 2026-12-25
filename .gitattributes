@@ -1,0 +1,7 @@
+* text=auto
+
+# Keep these executable/container scripts as LF even when checked out on Windows.
+*.sh text eol=lf
+mvnw text eol=lf
+Dockerfile text eol=lf
+docker.env.example text eol=lf

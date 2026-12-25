@@ -26,3 +26,4 @@ Thumbs.db
 .mysql-dev/
 db/create_readonly_user.sql
 logs/
+docker.env

@@ -1,0 +1,14 @@
+.git
+.gitignore
+.idea
+target
+logs
+.env
+.env.*
+.m2repo
+.tools
+docker.env
+*.md
+docs
+eval
+src/test
