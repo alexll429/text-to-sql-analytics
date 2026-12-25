@@ -14,11 +14,17 @@ if (-not (Test-Path -LiteralPath $mysql)) {
     throw "mysql.exe not found. Add MySQL bin to PATH or edit this script."
 }
 
-$rootSecure = Read-Host "MySQL root password ($RootUser@$MysqlHost`:$Port)" -AsSecureString
-$rootPtr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($rootSecure)
-try {
+$rootPtr = $null
+if ($env:TEXT2SQL_ROOT_PASSWORD) {
+    # Optional non-interactive path for automation; do not persist this variable in project files.
+    $rootPassword = $env:TEXT2SQL_ROOT_PASSWORD
+}
+else {
+    $rootSecure = Read-Host "MySQL root password ($RootUser@$MysqlHost`:$Port)" -AsSecureString
+    $rootPtr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($rootSecure)
     $rootPassword = [Runtime.InteropServices.Marshal]::PtrToStringAuto($rootPtr)
-
+}
+try {
     # Only the admin step uses the root account. The application itself will use analyst_ro.
     $env:MYSQL_PWD = $rootPassword
     & $mysql --default-character-set=utf8mb4 --protocol=TCP -h $MysqlHost -P $Port -u $RootUser -e "source db/init.sql"
