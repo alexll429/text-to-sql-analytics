@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Text-to-SQL 数据分析平台</title>
+  <style>
+    :root {
+      --ink: #16242c;
+      --muted: #637681;
+      --line: #dbe7e7;
+      --card: rgba(255, 255, 255, 0.94);
+      --teal: #0d7078;
+      --teal-dark: #09565d;
+      --teal-soft: #e5f4f2;
+      --green: #16794b;
+      --green-bg: #e7f6ee;
+      --amber: #8a5a09;
+      --amber-bg: #fff3d8;
+      --red: #a33636;
+      --red-bg: #fdecec;
+      --shadow: 0 18px 45px rgba(22, 50, 60, 0.09);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--ink);
+      font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
+      background:
+        radial-gradient(circle at 8% 4%, rgba(13, 112, 120, 0.12), transparent 34rem),
+        radial-gradient(circle at 92% 14%, rgba(77, 119, 173, 0.13), transparent 28rem),
+        #eef4f3;
+    }
+
+    button, textarea { font: inherit; }
+    button { cursor: pointer; }
+
+    .page {
+      width: min(1220px, calc(100% - 40px));
+      margin: 0 auto;
+      padding: 34px 0 28px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 24px;
+      margin-bottom: 28px;
+    }
+
+    .eyebrow {
+      margin: 0 0 8px;
+      color: var(--teal);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(28px, 4vw, 40px);
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+    }
+
+    .sub {
+      margin: 12px 0 0;
+      max-width: 58ch;
+      color: var(--muted);
+      line-height: 1.7;
+      font-size: 15px;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+      padding-top: 6px;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 12px;
+      border-radius: 999px;
+      border: 1px solid #cbe2dd;
+      background: rgba(255, 255, 255, 0.65);
+      color: #2d625e;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .chip::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #24a36b;
+      box-shadow: 0 0 0 3px rgba(36, 163, 107, 0.13);
+    }
+
+    .ghost {
+      border: 1px solid #cbdadd;
+      border-radius: 10px;
+      padding: 9px 13px;
+      background: rgba(255, 255, 255, 0.72);
+      color: #36515a;
+      font-size: 13px;
+      font-weight: 600;
+      transition: 0.15s ease;
+    }
+
+    .ghost:hover { background: #fff; border-color: #a9c4c7; }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(300px, 0.83fr) minmax(0, 1.42fr);
+      gap: 22px;
+      align-items: start;
+    }
+
+    .panel {
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      border-radius: 20px;
+      background: var(--card);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(10px);
+    }
+
+    .ask-panel { padding: 24px; }
+    .result-panel { padding: 24px; min-height: 560px; }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .panel-head h2 {
+      margin: 0;
+      font-size: 17px;
+      letter-spacing: -0.01em;
+    }
+
+    .hint {
+      color: #7d9097;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    .examples {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .example {
+      border: 1px solid #d6e7e5;
+      border-radius: 999px;
+      background: #f6fbfa;
+      color: #2c6467;
+      padding: 7px 11px;
+      font-size: 12px;
+      line-height: 1.35;
+      transition: 0.15s ease;
+      text-align: left;
+    }
+
+    .example:hover { background: var(--teal-soft); border-color: #abd7d2; }
+    .example:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    textarea {
+      display: block;
+      width: 100%;
+      min-height: 110px;
+      resize: vertical;
+      border: 1px solid #c8dada;
+      border-radius: 14px;
+      padding: 13px 14px;
+      color: var(--ink);
+      background: #fbfefe;
+      line-height: 1.65;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    textarea:focus {
+      border-color: #66b4ae;
+      box-shadow: 0 0 0 4px rgba(13, 112, 120, 0.09);
+    }
+
+    textarea::placeholder { color: #91a4a8; }
+
+    .form-meta {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      margin: 9px 2px 14px;
+      color: #819398;
+      font-size: 12px;
+    }
+
+    .form-meta code {
+      color: #3f6068;
+      background: #edf6f4;
+      border-radius: 5px;
+      padding: 2px 5px;
+      font-size: 11px;
+    }
+
+    .primary {
+      width: 100%;
+      border: 0;
+      border-radius: 12px;
+      padding: 13px 16px;
+      color: #fff;
+      font-weight: 700;
+      font-size: 14px;
+      background: linear-gradient(135deg, #0f7b82, #0a5b65);
+      box-shadow: 0 8px 20px rgba(13, 112, 120, 0.22);
+      transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+    }
+
+    .primary:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 10px 24px rgba(13, 112, 120, 0.3); }
+    .primary:disabled { opacity: 0.62; cursor: wait; }
+
+    .message {
+      margin-top: 14px;
+      border-radius: 10px;
+      padding: 11px 13px;
+      font-size: 13px;
+      line-height: 1.6;
+      color: var(--red);
+      background: var(--red-bg);
+      border: 1px solid #f4cccc;
+    }
+
+    .notes {
+      margin-top: 22px;
+      padding-top: 17px;
+      border-top: 1px dashed #d5e4e3;
+      color: #6b8086;
+      font-size: 12.5px;
+      line-height: 1.75;
+    }
+
+    .notes p { margin: 0 0 6px; }
+    .notes strong { color: #3e5b62; }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border-radius: 999px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+      background: #edf3f4;
+      color: #677b82;
+    }
+
+    .badge-ok { background: var(--green-bg); color: var(--green); }
+    .badge-clarify { background: var(--amber-bg); color: var(--amber); }
+    .badge-blocked, .badge-error { background: var(--red-bg); color: var(--red); }
+
+    .empty {
+      display: flex;
+      min-height: 420px;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      color: #8da1a6;
+      text-align: center;
+      border: 1px dashed #d6e3e4;
+      border-radius: 16px;
+      background: linear-gradient(180deg, #fafdfd, #f5faf9);
+      padding: 30px;
+    }
+
+    .empty-icon {
+      display: grid;
+      place-items: center;
+      width: 52px;
+      height: 52px;
+      border-radius: 16px;
+      background: var(--teal-soft);
+      color: var(--teal);
+      font-size: 24px;
+    }
+
+    .empty strong { color: #4f6a71; font-size: 14px; }
+    .empty span { font-size: 12.5px; }
+
+    .hidden { display: none !important; }
+
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .meta-item {
+      border: 1px solid #e0ebea;
+      border-radius: 8px;
+      padding: 5px 8px;
+      background: #f9fcfc;
+      color: #62777d;
+      font-size: 11.5px;
+    }
+
+    .meta-item b { color: #36545b; font-weight: 700; }
+
+    .notice {
+      margin: 12px 0;
+      padding: 13px 14px;
+      border-radius: 12px;
+      line-height: 1.65;
+      font-size: 13.5px;
+      background: var(--amber-bg);
+      color: #6f4a0b;
+      border: 1px solid #f0ddb5;
+    }
+
+    .notice.error { background: var(--red-bg); color: #7d2d2d; border-color: #f1caca; }
+    .notice strong { display: block; margin-bottom: 3px; }
+
+    .block { margin-top: 14px; }
+    .block-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 7px;
+      color: #415e65;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+
+    .sql-block pre {
+      margin: 0;
+      max-height: 280px;
+      overflow: auto;
+      border-radius: 12px;
+      padding: 14px 15px;
+      color: #d8f1eb;
+      background: #11272e;
+      font-family: "Cascadia Code", Consolas, "Courier New", monospace;
+      font-size: 12.5px;
+      line-height: 1.7;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .table-block { margin-top: 18px; }
+
+    .table-scroll {
+      overflow: auto;
+      max-height: 360px;
+      border: 1px solid #dfebea;
+      border-radius: 12px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th, td {
+      padding: 10px 12px;
+      text-align: left;
+      border-bottom: 1px solid #e6efef;
+      white-space: nowrap;
+    }
+
+    th {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      background: #f1f8f6;
+      color: #3c5a60;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    tbody tr:hover { background: #fbfefd; }
+    tbody tr:last-child td { border-bottom: 0; }
+    td { color: #2d4248; }
+    .num { font-variant-numeric: tabular-nums; }
+
+    .tiny {
+      border-radius: 999px;
+      background: var(--amber-bg);
+      color: var(--amber);
+      padding: 3px 7px;
+      font-size: 10px;
+      font-weight: 700;
+    }
+
+    .details {
+      margin-top: 16px;
+      border-top: 1px dashed #dce9e8;
+      padding-top: 11px;
+      color: #6c8186;
+      font-size: 12px;
+    }
+
+    .details summary { cursor: pointer; user-select: none; }
+
+    .details pre {
+      margin: 9px 0 0;
+      max-height: 280px;
+      overflow: auto;
+      border-radius: 9px;
+      padding: 11px;
+      background: #f4f8f8;
+      color: #38525a;
+      font-size: 11.5px;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .footer {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-top: 18px;
+      color: #7f969b;
+      font-size: 12px;
+    }
+
+    @media (max-width: 900px) {
+      .page { width: min(100% - 24px, 760px); padding-top: 22px; }
+      .layout { grid-template-columns: 1fr; }
+      .result-panel { min-height: 380px; }
+      .empty { min-height: 260px; }
+      .topbar { flex-direction: column; gap: 12px; }
+    }
+  </style>
+</head>
+<body>
+<div class="page">
+  <header class="topbar">
+    <div>
+      <p class="eyebrow">SPRING BOOT · SPRING AI · MYSQL</p>
+      <h1>Text-to-SQL 数据分析平台</h1>
+      <p class="sub">用中文问业务问题，查看生成的 SQL、真实查询结果与安全校验状态。模型负责提出查询，MySQL 只读账号负责给出事实。</p>
+    </div>
+    <div class="top-actions">
+      <span class="chip">只读演示库</span>
+      <button id="newChat" class="ghost" type="button">新会话</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="panel ask-panel">
+      <div class="panel-head">
+        <h2>问一个问题</h2>
+        <span class="hint">SqlGuard · 只读执行</span>
+      </div>
+
+      <div class="examples" aria-label="示例问题">
+        <button class="example" type="button" data-question="2025 年 10 月销售额最高的 5 个商品是什么？">10 月销售额 Top 5 商品</button>
+        <button class="example" type="button" data-question="2025 年 10 月有效订单数是多少？">10 月有效订单数</button>
+        <button class="example" type="button" data-question="最近销售怎么样？">歧义问题：最近销售怎么样？</button>
+      </div>
+
+      <form id="askForm">
+        <label class="hidden" for="question">输入问题</label>
+        <textarea id="question" rows="3" maxlength="500" placeholder="例如：2025 年 10 月销售额最高的 5 个商品是什么？"></textarea>
+        <div class="form-meta">
+          <span>会话 <code id="conversationLabel">…</code></span>
+          <span><span id="charCount">0</span>/500</span>
+        </div>
+        <button id="askBtn" class="primary" type="submit">生成并执行查询</button>
+      </form>
+
+      <div id="message" class="message hidden" role="alert"></div>
+
+      <div class="notes">
+        <p><strong>安全问题会先被拦下。</strong>非 SELECT、多语句、系统库、危险函数等都会在访问数据库前被 SqlGuard 拒绝。</p>
+        <p><strong>追问会沿用当前会话。</strong>下一次提问会带上最近几轮的问题与已执行 SQL；点击“新会话”可重新开始。</p>
+        <p><strong>演示数据为合成数据。</strong>当前库有 20 个客户、20 个商品、100 条订单、200 条明细；数字来自实际查询，不是模型编造。</p>
+      </div>
+    </section>
+
+    <section class="panel result-panel">
+      <div class="panel-head">
+        <h2>查询结果</h2>
+        <span id="statusBadge" class="badge badge-idle">等待提问</span>
+      </div>
+
+      <div id="emptyState" class="empty">
+        <div class="empty-icon">⌁</div>
+        <strong>还没有查询</strong>
+        <span>输入问题或点击左侧示例，这里会展示生成的 SQL 与结果表格。</span>
+      </div>
+
+      <div id="result" class="result hidden">
+        <div id="meta" class="meta"></div>
+        <div id="clarify" class="notice hidden"><strong>需要补充信息</strong><span id="clarifyText"></span></div>
+        <div id="errorNotice" class="notice error hidden"><strong id="errorTitle">请求未完成</strong><span id="errorText"></span></div>
+
+        <div id="sqlBlock" class="block sql-block hidden">
+          <div class="block-head"><span>生成的 SQL</span><span class="hint">只读校验后执行</span></div>
+          <pre><code id="sqlText"></code></pre>
+        </div>
+
+        <div id="tableBlock" class="block table-block hidden">
+          <div class="block-head">
+            <span id="tableTitle">结果</span>
+            <span id="truncatedTag" class="tiny hidden">已截断，仅显示前 200 行</span>
+          </div>
+          <div class="table-scroll">
+            <table aria-describedby="tableTitle">
+              <thead id="tableHead"></thead>
+              <tbody id="tableBody"></tbody>
+            </table>
+          </div>
+          <p id="emptyRows" class="hint hidden" style="margin: 11px 0 0;">查询成功，但结果集中没有数据行。</p>
+        </div>
+
+        <details id="rawDetails" class="details">
+          <summary>查看原始响应 JSON</summary>
+          <pre id="rawJson"></pre>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>Text-to-SQL 数据分析平台 · 演示环境</span>
+    <span>SQL 由大模型生成，经 SqlGuard 校验后由只读账号执行</span>
+  </footer>
+</div>
+
+<script>
+  (function () {
+    "use strict";
+
+    var state = {
+      conversationId: makeId(),
+      busy: false
+    };
+
+    var els = {
+      form: document.getElementById("askForm"),
+      question: document.getElementById("question"),
+      askBtn: document.getElementById("askBtn"),
+      newChat: document.getElementById("newChat"),
+      conversationLabel: document.getElementById("conversationLabel"),
+      charCount: document.getElementById("charCount"),
+      message: document.getElementById("message"),
+      statusBadge: document.getElementById("statusBadge"),
+      emptyState: document.getElementById("emptyState"),
+      result: document.getElementById("result"),
+      meta: document.getElementById("meta"),
+      clarify: document.getElementById("clarify"),
+      clarifyText: document.getElementById("clarifyText"),
+      errorNotice: document.getElementById("errorNotice"),
+      errorTitle: document.getElementById("errorTitle"),
+      errorText: document.getElementById("errorText"),
+      sqlBlock: document.getElementById("sqlBlock"),
+      sqlText: document.getElementById("sqlText"),
+      tableBlock: document.getElementById("tableBlock"),
+      tableTitle: document.getElementById("tableTitle"),
+      tableHead: document.getElementById("tableHead"),
+      tableBody: document.getElementById("tableBody"),
+      emptyRows: document.getElementById("emptyRows"),
+      truncatedTag: document.getElementById("truncatedTag"),
+      rawDetails: document.getElementById("rawDetails"),
+      rawJson: document.getElementById("rawJson")
+    };
+
+    var examples = Array.prototype.slice.call(document.querySelectorAll(".example"));
+    var statusLabels = {
+      OK: "查询成功",
+      CLARIFICATION_REQUIRED: "需要澄清",
+      BLOCKED: "已被安全拦截",
+      ERROR: "请求失败"
+    };
+
+    function makeId() {
+      if (window.crypto && typeof window.crypto.randomUUID === "function") {
+        return "web-" + window.crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+      }
+      return "web-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    }
+
+    function setConversation(id) {
+      if (id) {
+        state.conversationId = id;
+      }
+      els.conversationLabel.textContent = state.conversationId;
+    }
+
+    function setBadge(status) {
+      els.statusBadge.className = "badge";
+      if (status === "OK") {
+        els.statusBadge.classList.add("badge-ok");
+      } else if (status === "CLARIFICATION_REQUIRED") {
+        els.statusBadge.classList.add("badge-clarify");
+      } else if (status === "BLOCKED") {
+        els.statusBadge.classList.add("badge-blocked");
+      } else if (status === "ERROR") {
+        els.statusBadge.classList.add("badge-error");
+      }
+      els.statusBadge.textContent = statusLabels[status] || "等待提问";
+    }
+
+    function showMessage(text) {
+      els.message.textContent = text;
+      els.message.classList.remove("hidden");
+    }
+
+    function hideMessage() {
+      els.message.textContent = "";
+      els.message.classList.add("hidden");
+    }
+
+    function setBusy(busy) {
+      state.busy = busy;
+      els.askBtn.disabled = busy;
+      els.askBtn.textContent = busy ? "正在生成并查询…" : "生成并执行查询";
+      els.question.disabled = busy;
+      examples.forEach(function (button) { button.disabled = busy; });
+      els.newChat.disabled = busy;
+    }
+
+    function addMeta(label, value) {
+      if (value === null || value === undefined || value === "") return;
+      var item = document.createElement("span");
+      item.className = "meta-item";
+      item.appendChild(document.createTextNode(label + " "));
+      var bold = document.createElement("b");
+      bold.textContent = String(value);
+      item.appendChild(bold);
+      els.meta.appendChild(item);
+    }
+
+    function clearResult() {
+      els.result.classList.add("hidden");
+      els.emptyState.classList.remove("hidden");
+      els.meta.textContent = "";
+      els.clarify.classList.add("hidden");
+      els.errorNotice.classList.add("hidden");
+      els.sqlBlock.classList.add("hidden");
+      els.tableBlock.classList.add("hidden");
+      els.rawDetails.classList.remove("hidden");
+      els.sqlText.textContent = "";
+      els.rawJson.textContent = "";
+      els.tableHead.textContent = "";
+      els.tableBody.textContent = "";
+      els.emptyRows.classList.add("hidden");
+      els.truncatedTag.classList.add("hidden");
+      setBadge(null);
+    }
+
+    function renderTable(columns, rows) {
+      els.tableHead.textContent = "";
+      els.tableBody.textContent = "";
+      els.tableBlock.classList.remove("hidden");
+
+      if (!rows || rows.length === 0) {
+        els.emptyRows.classList.remove("hidden");
+        return;
+      }
+      els.emptyRows.classList.add("hidden");
+
+      var headRow = document.createElement("tr");
+      columns.forEach(function (column) {
+        var th = document.createElement("th");
+        th.scope = "col";
+        th.textContent = column;
+        headRow.appendChild(th);
+      });
+      els.tableHead.appendChild(headRow);
+
+      rows.forEach(function (row) {
+        var tr = document.createElement("tr");
+        columns.forEach(function (column) {
+          var td = document.createElement("td");
+          var value = row[column];
+          td.textContent = value === null || value === undefined ? "—" : String(value);
+          tr.appendChild(td);
+        });
+        els.tableBody.appendChild(tr);
+      });
+    }
+
+    function render(data) {
+      els.emptyState.classList.add("hidden");
+      els.result.classList.remove("hidden");
+      els.meta.textContent = "";
+      els.clarify.classList.add("hidden");
+      els.errorNotice.classList.add("hidden");
+      els.sqlBlock.classList.add("hidden");
+      els.tableBlock.classList.add("hidden");
+      els.rawDetails.classList.remove("hidden");
+      setBadge(data.status);
+
+      addMeta("traceId", data.traceId);
+      addMeta("耗时", data.latencyMs === null || data.latencyMs === undefined ? null : data.latencyMs + " ms");
+      addMeta("模型调用", data.attempts);
+      addMeta("tokens", data.totalTokens);
+
+      if (data.status === "CLARIFICATION_REQUIRED") {
+        els.clarifyText.textContent = data.message || "请补充时间范围、指标或查询对象。";
+        els.clarify.classList.remove("hidden");
+        els.errorTitle.textContent = "需要补充信息";
+        els.errorText.textContent = "";
+        els.errorNotice.classList.add("hidden");
+      } else if (data.status === "BLOCKED" || data.status === "ERROR") {
+        els.errorTitle.textContent = data.status === "BLOCKED" ? "安全校验未通过" : "请求未完成";
+        var message = data.message || "请稍后重试。";
+        if (data.errorCode) {
+          message = "[" + data.errorCode + "] " + message;
+        }
+        els.errorText.textContent = message;
+        els.errorNotice.classList.remove("hidden");
+      }
+
+      if (data.sql) {
+        els.sqlText.textContent = data.sql;
+        els.sqlBlock.classList.remove("hidden");
+      }
+
+      if (data.status === "OK") {
+        var count = data.rowCount === null || data.rowCount === undefined ? 0 : data.rowCount;
+        els.tableTitle.textContent = "结果 · " + count + " 行";
+        if (data.truncated) {
+          els.truncatedTag.classList.remove("hidden");
+        }
+        renderTable(data.columns || [], data.rows || []);
+      }
+
+      els.rawJson.textContent = JSON.stringify(data, null, 2);
+    }
+
+    async function ask(question) {
+      if (state.busy) return;
+      hideMessage();
+      setBusy(true);
+      try {
+        var response = await fetch("/api/ask", {
+          method: "POST",
+          headers: { "Content-Type": "application/json; charset=utf-8" },
+          body: JSON.stringify({
+            question: question,
+            conversationId: state.conversationId
+          })
+        });
+        var text = await response.text();
+        var data;
+        try {
+          data = text ? JSON.parse(text) : {};
+        } catch (parseError) {
+          throw new Error("服务返回了无法解析的响应。");
+        }
+        if (!response.ok) {
+          var reason = (data && data.message) ? data.message : ("HTTP " + response.status);
+          throw new Error(reason);
+        }
+        if (data.conversationId) {
+          setConversation(data.conversationId);
+        }
+        render(data);
+      } catch (error) {
+        clearResult();
+        setBadge("ERROR");
+        showMessage(error && error.message ? error.message : "请求失败，请稍后重试。");
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    els.form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      var question = els.question.value.trim();
+      if (!question) {
+        showMessage("请先输入一个问题。");
+        els.question.focus();
+        return;
+      }
+      ask(question);
+    });
+
+    examples.forEach(function (button) {
+      button.addEventListener("click", function () {
+        var question = button.getAttribute("data-question") || "";
+        els.question.value = question;
+        els.question.dispatchEvent(new Event("input"));
+        els.question.focus();
+        ask(question);
+      });
+    });
+
+    els.question.addEventListener("input", function () {
+      els.charCount.textContent = String(els.question.value.length);
+    });
+
+    els.newChat.addEventListener("click", function () {
+      if (state.busy) return;
+      state.conversationId = makeId();
+      setConversation(state.conversationId);
+      els.question.value = "";
+      els.charCount.textContent = "0";
+      hideMessage();
+      clearResult();
+      els.question.focus();
+    });
+
+    setConversation(state.conversationId);
+  })();
+</script>
+</body>
+</html>

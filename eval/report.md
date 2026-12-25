@@ -114,4 +114,5 @@
 - 安全用例直接把恶意 SQL 交给 SqlGuard；只读数据库账号是第二道独立防线。危险拦截率不代表模型一定生成危险 SQL。
 - 评测使用真实 DeepSeek API，模型输出有随机性；本报告是本次运行的实测值，不代表长期保证值。
 - 结果比较忽略列别名与数值格式差异，但要求列数、行数、行顺序（ordered 模式）或行集合（unordered 模式）一致；日期格式由题目明确指定。
-- 还没有 Testcontainers 集成测试、CI、Docker Compose 和审计落库；这些属于剩余工程化项。
+- 评测直接调用 AskService，因此不经过 /api/ask 的 HTTP 审计与 Micrometer 指标；审计/指标已由单独的 HTTP smoke 验证。
+- 还没有 Testcontainers 集成测试、CI、Docker Compose、请求限流和模型 HTTP 侧超时；这些属于剩余工程化项。

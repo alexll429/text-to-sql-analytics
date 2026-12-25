@@ -25,3 +25,4 @@ Thumbs.db
 *.pid
 .mysql-dev/
 db/create_readonly_user.sql
+logs/

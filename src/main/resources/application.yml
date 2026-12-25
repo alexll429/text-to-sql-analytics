@@ -53,3 +53,7 @@ text2sql:
   max-rows: 200
   query-timeout-seconds: 5
   max-sql-length: 4000
+
+observability:
+  # JSON-lines audit trail; git-ignored. Set AUDIT_FILE to override.
+  audit-file: ${AUDIT_FILE:logs/audit.jsonl}
