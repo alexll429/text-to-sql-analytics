@@ -48,6 +48,13 @@
 .\scripts\run-local.ps1    # 加载 .env.local 并启动 Spring Boot
 ```
 
+如果 PowerShell 报“禁止运行脚本”，改用下面这条命令（ExecutionPolicy Bypass 只对本次进程生效）：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\init-db.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-local.ps1
+```
+
 `init-db.ps1` 只需要你输入有管理员权限的 MySQL root 密码；它不会把 root 密码写入任何文件，
 生成的 `analyst_ro` 随机密码只保存在被 Git 忽略的 `.env.local` 中。
 启动后另开一个终端验证：
