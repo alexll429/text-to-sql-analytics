@@ -1,6 +1,8 @@
 package com.xule.text2sql.llm;
 
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.metadata.Usage;
+import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -27,22 +29,41 @@ public class SpringAiSqlGenerator implements SqlGenerator {
     }
 
     @Override
-    public String generateSql(String systemPrompt, String userPrompt) {
+    public GenerationResult generateSql(String systemPrompt, String userPrompt) {
         if (!enabled) {
             throw new LlmUnavailableException(
                     "大模型未启用。请设置 DEEPSEEK_API_KEY 和 DEEPSEEK_ENABLED=true 后重启应用。");
         }
         try {
             ChatClient client = getChatClient();
-            String content = client.prompt()
+            ChatResponse response = client.prompt()
                     .system(systemPrompt)
                     .user(userPrompt)
                     .call()
-                    .content();
+                    .chatResponse();
+            String content = response == null || response.getResult() == null
+                    || response.getResult().getOutput() == null
+                    ? null
+                    : response.getResult().getOutput().getText();
             if (content == null || content.isBlank()) {
                 throw new LlmGenerationException("大模型返回了空内容。");
             }
-            return content;
+            int promptTokens = 0;
+            int completionTokens = 0;
+            int totalTokens = 0;
+            if (response.getMetadata() != null && response.getMetadata().getUsage() != null) {
+                Usage usage = response.getMetadata().getUsage();
+                if (usage.getPromptTokens() != null) {
+                    promptTokens = usage.getPromptTokens();
+                }
+                if (usage.getCompletionTokens() != null) {
+                    completionTokens = usage.getCompletionTokens();
+                }
+                totalTokens = usage.getTotalTokens() == null
+                        ? promptTokens + completionTokens
+                        : usage.getTotalTokens();
+            }
+            return new GenerationResult(content, promptTokens, completionTokens, totalTokens);
         } catch (LlmUnavailableException | LlmGenerationException e) {
             throw e;
         } catch (Exception e) {

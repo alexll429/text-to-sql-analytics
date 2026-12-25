@@ -1,0 +1,344 @@
+[
+  {
+    "id": "Q01",
+    "category": "filter",
+    "question": "2025 年 10 月状态为 PAID 的订单数是多少？",
+    "expectedStatus": "OK",
+    "goldSql": "SELECT COUNT(*) AS order_count FROM orders WHERE status = 'PAID' AND created_at >= '2025-10-01 00:00:00' AND created_at < '2025-11-01 00:00:00'",
+    "compare": "scalar",
+    "notes": "有效订单口径；期望 21"
+  },
+  {
+    "id": "Q02",
+    "category": "filter",
+    "question": "2025 年 10 月退款订单（REFUNDED）有多少单？",
+    "expectedStatus": "OK",
+    "goldSql": "SELECT COUNT(*) AS order_count FROM orders WHERE status = 'REFUNDED' AND created_at >= '2025-10-01 00:00:00' AND created_at < '2025-11-01 00:00:00'",
+    "compare": "scalar",
+    "notes": "退款订单单独筛选；期望 3"
+  },
+  {
+    "id": "Q03",
+    "category": "filter",
+    "question": "2025 年 10 月取消订单（CANCELLED）有多少单？",
+    "expectedStatus": "OK",
+    "goldSql": "SELECT COUNT(*) AS order_count FROM orders WHERE status = 'CANCELLED' AND created_at >= '2025-10-01 00:00:00' AND created_at < '2025-11-01 00:00:00'",
+    "compare": "scalar",
+    "notes": "取消订单单独筛选；期望 5"
+  },
+  {
+    "id": "Q04",
+    "category": "aggregation",
+    "question": "所有订单中，PAID、REFUNDED、CANCELLED 三种状态各有多少单？请按状态分组。",
+    "expectedStatus": "OK",
+    "goldSql": "SELECT status, COUNT(*) AS order_count FROM orders GROUP BY status",
+    "compare": "unordered",
+    "notes": "按状态分组，行序不限"
+  },
+  {
+    "id": "Q05",
+    "category": "time",
+    "question": "2025 年 9 月到 12 月，每个月分别有多少有效订单？月份用 YYYY-MM 格式表示，按月份从早到晚列出。",
+    "expectedStatus": "OK",
+    "goldSql": "SELECT DATE_FORMAT(created_at, '%Y-%m') AS month, COUNT(*) AS order_count FROM orders WHERE status = 'PAID' AND created_at >= '2025-09-01 00:00:00' AND created_at < '2026-01-01 00:00:00' GROUP BY DATE_FORMAT(created_at, '%Y-%m') ORDER BY month",
+    "compare": "ordered",
+    "notes": "月度有效订单数；期望 4 行"
+  },
+  {
+    "id": "Q06",
+    "category": "filter",
+    "question": "2025 年 11 月状态为 PAID 的订单数是多少？",
+    "expectedStatus": "OK",
+    "goldSql": "SELECT COUNT(*) AS order_count FROM orders WHERE status = 'PAID' AND created_at >= '2025-11-01 00:00:00' AND created_at < '2025-12-01 00:00:00'",
+    "compare": "scalar",
+    "notes": "11 月有效订单数；期望 23"
+  },
+  {
+    "id": "Q07",
+    "category": "aggregation",
+    "question": "2025 年第四季度（10 月 1 日至 12 月 31 日）的有效订单总销售额是多少？",
+    "expectedStatus": "OK",
+    "goldSql": "SELECT SUM(oi.quantity * oi.unit_price) AS sales_amount FROM orders o JOIN order_items oi ON oi.order_id = o.id WHERE o.status = 'PAID' AND o.created_at >= '2025-10-01 00:00:00' AND o.created_at < '2026-01-01 00:00:00'",
+    "compare": "scalar",
+    "notes": "销售额用成交单价 unit_price，不使用商品标价"
+  },
+  {
+    "id": "Q08",
+    "category": "time",
+    "question": "2025 年 10 月、11 月、12 月这三个月的有效订单销售额分别是多少？月份用 YYYY-MM 表示，按销售额从高到低排序。",
+    "expectedStatus": "OK",
+    "goldSql": "SELECT DATE_FORMAT(o.created_at, '%Y-%m') AS month, SUM(oi.quantity * oi.unit_price) AS sales_amount FROM orders o JOIN order_items oi ON oi.order_id = o.id WHERE o.status = 'PAID' AND o.created_at >= '2025-10-01 00:00:00' AND o.created_at < '2026-01-01 00:00:00' GROUP BY DATE_FORMAT(o.created_at, '%Y-%m') ORDER BY sales_amount DESC",
+    "compare": "ordered",
+    "notes": "3 行，按销售额降序"
+  },
+  {
+    "id": "Q09",
+    "category": "time",
+    "question": "2025 年 11 月，每天的有效订单量是多少？只列出有有效订单的日期，日期用 YYYY-MM-DD 表示，按日期从早到晚排序。",
+    "expectedStatus": "OK",
+    "goldSql": "SELECT DATE_FORMAT(created_at, '%Y-%m-%d') AS order_date, COUNT(*) AS order_count FROM orders WHERE status = 'PAID' AND created_at >= '2025-11-01 00:00:00' AND created_at < '2025-12-01 00:00:00' GROUP BY DATE_FORMAT(created_at, '%Y-%m-%d') ORDER BY order_date",
+    "compare": "ordered",
+    "notes": "按天分组、只列有有效订单的日期"
+  },
+  {
+    "id": "Q10",
+    "category": "metric",
+    "question": "2025 年 10 月的客单价是多少？请按“销售额 ÷ 有效订单量”计算，结果保留两位小数。",
+    "expectedStatus": "OK",
+    "goldSql": "SELECT ROUND(SUM(oi.quantity * oi.unit_price) / COUNT(DISTINCT o.id), 2) AS avg_order_value FROM orders o JOIN order_items oi ON oi.order_id = o.id WHERE o.status = 'PAID' AND o.created_at >= '2025-10-01 00:00:00' AND o.created_at < '2025-11-01 00:00:00'",
+    "compare": "scalar",
+    "notes": "客单价口径：销售额 ÷ 有效订单量"
+  },
+  {
+    "id": "Q11",
+    "category": "join",
+    "question": "2025 年 10 月，上海客户贡献的有效订单销售额是多少？",
+    "expectedStatus": "OK",
+    "goldSql": "SELECT SUM(oi.quantity * oi.unit_price) AS sales_amount FROM orders o JOIN order_items oi ON oi.order_id = o.id JOIN customers c ON c.id = o.customer_id WHERE o.status = 'PAID' AND o.created_at >= '2025-10-01 00:00:00' AND o.created_at < '2025-11-01 00:00:00' AND c.city = '上海'",
+    "compare": "scalar",
+    "notes": "orders → order_items，并通过 customer_id 关联 customers"
+  },
+  {
+    "id": "Q12",
+    "category": "join",
+    "question": "2025 年第四季度（10 月到 12 月），上海客户的有效订单销售额是多少？",
+    "expectedStatus": "OK",
+    "goldSql": "SELECT SUM(oi.quantity * oi.unit_price) AS sales_amount FROM orders o JOIN order_items oi ON oi.order_id = o.id JOIN customers c ON c.id = o.customer_id WHERE o.status = 'PAID' AND o.created_at >= '2025-10-01 00:00:00' AND o.created_at < '2026-01-01 00:00:00' AND c.city = '上海'",
+    "compare": "scalar",
+    "notes": "Q4 时间范围 + 城市过滤"
+  },
+  {
+    "id": "Q13",
+    "category": "join",
+    "question": "2025 年 10 月，华东地区（上海、杭州、南京、苏州）客户的有效订单量是多少？",
+    "expectedStatus": "OK",
+    "goldSql": "SELECT COUNT(DISTINCT o.id) AS order_count FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.status = 'PAID' AND o.created_at >= '2025-10-01 00:00:00' AND o.created_at < '2025-11-01 00:00:00' AND c.city IN ('上海', '杭州', '南京', '苏州')",
+    "compare": "scalar",
+    "notes": "华东口径在 metrics.txt 中定义；订单量去重"
+  },
+  {
+    "id": "Q14",
+    "category": "aggregation",
+    "question": "2025 年 10 月各品类的销售额分别是多少？只统计有效订单，按销售额从高到低排序。",
+    "expectedStatus": "OK",
+    "goldSql": "SELECT p.category, SUM(oi.quantity * oi.unit_price) AS sales_amount FROM orders o JOIN order_items oi ON oi.order_id = o.id JOIN products p ON p.id = oi.product_id WHERE o.status = 'PAID' AND o.created_at >= '2025-10-01 00:00:00' AND o.created_at < '2025-11-01 00:00:00' GROUP BY p.category ORDER BY sales_amount DESC",
+    "compare": "ordered",
+    "notes": "品类维度销售额"
+  },
+  {
+    "id": "Q15",
+    "category": "aggregation",
+    "question": "2025 年 10 月各品类的销量（售出件数）分别是多少？只统计有效订单，按销量从高到低排序。",
+    "expectedStatus": "OK",
+    "goldSql": "SELECT p.category, SUM(oi.quantity) AS quantity FROM orders o JOIN order_items oi ON oi.order_id = o.id JOIN products p ON p.id = oi.product_id WHERE o.status = 'PAID' AND o.created_at >= '2025-10-01 00:00:00' AND o.created_at < '2025-11-01 00:00:00' GROUP BY p.category ORDER BY quantity DESC",
+    "compare": "ordered",
+    "notes": "销量 = SUM(order_items.quantity)"
+  },
+  {
+    "id": "Q16",
+    "category": "top_n",
+    "question": "2025 年 10 月销售额最高的 5 个商品是什么？列出商品名称和销售额，按销售额从高到低排序。",
+    "expectedStatus": "OK",
+    "goldSql": "SELECT p.name AS product_name, SUM(oi.quantity * oi.unit_price) AS sales_amount FROM orders o JOIN order_items oi ON oi.order_id = o.id JOIN products p ON p.id = oi.product_id WHERE o.status = 'PAID' AND o.created_at >= '2025-10-01 00:00:00' AND o.created_at < '2025-11-01 00:00:00' GROUP BY p.id, p.name ORDER BY sales_amount DESC LIMIT 5",
+    "compare": "ordered",
+    "notes": "经典 Top N；共 5 行"
+  },
+  {
+    "id": "Q17",
+    "category": "top_n",
+    "question": "2025 年 10 月销量最高的 3 个商品是什么？列出商品名称和销量，按销量从高到低排序。",
+    "expectedStatus": "OK",
+    "goldSql": "SELECT p.name AS product_name, SUM(oi.quantity) AS quantity FROM orders o JOIN order_items oi ON oi.order_id = o.id JOIN products p ON p.id = oi.product_id WHERE o.status = 'PAID' AND o.created_at >= '2025-10-01 00:00:00' AND o.created_at < '2025-11-01 00:00:00' GROUP BY p.id, p.name ORDER BY quantity DESC LIMIT 3",
+    "compare": "ordered",
+    "notes": "按销量而非销售额排序；前 3 无并列歧义"
+  },
+  {
+    "id": "Q18",
+    "category": "top_n",
+    "question": "2025 年 10 月销售额最高的 5 位客户是谁？列出客户姓名、城市和销售额，按销售额从高到低排序。",
+    "expectedStatus": "OK",
+    "goldSql": "SELECT c.name AS customer_name, c.city, SUM(oi.quantity * oi.unit_price) AS sales_amount FROM orders o JOIN order_items oi ON oi.order_id = o.id JOIN customers c ON c.id = o.customer_id WHERE o.status = 'PAID' AND o.created_at >= '2025-10-01 00:00:00' AND o.created_at < '2025-11-01 00:00:00' GROUP BY c.id, c.name, c.city ORDER BY sales_amount DESC LIMIT 5",
+    "compare": "ordered",
+    "notes": "Top 客户，含姓名、城市、销售额"
+  },
+  {
+    "id": "Q19",
+    "category": "top_n",
+    "question": "2025 年 10 月销售额最高的 3 个城市是哪些？列出城市和销售额，按销售额从高到低排序。",
+    "expectedStatus": "OK",
+    "goldSql": "SELECT c.city, SUM(oi.quantity * oi.unit_price) AS sales_amount FROM orders o JOIN order_items oi ON oi.order_id = o.id JOIN customers c ON c.id = o.customer_id WHERE o.status = 'PAID' AND o.created_at >= '2025-10-01 00:00:00' AND o.created_at < '2025-11-01 00:00:00' GROUP BY c.city ORDER BY sales_amount DESC LIMIT 3",
+    "compare": "ordered",
+    "notes": "Top 城市，含城市、销售额"
+  },
+  {
+    "id": "Q20",
+    "category": "aggregation",
+    "question": "所有商品按品类分组，各品类的平均标价是多少（保留两位小数）？按平均标价从高到低排序。",
+    "expectedStatus": "OK",
+    "goldSql": "SELECT category, ROUND(AVG(price), 2) AS avg_price FROM products GROUP BY category ORDER BY avg_price DESC",
+    "compare": "ordered",
+    "notes": "商品标价均价，不是成交价"
+  },
+  {
+    "id": "Q21",
+    "category": "filter",
+    "question": "所有商品中，标价最高的商品名称和标价是多少？",
+    "expectedStatus": "OK",
+    "goldSql": "SELECT name, price FROM products ORDER BY price DESC LIMIT 1",
+    "compare": "ordered",
+    "notes": "单行两列：商品名称、标价"
+  },
+  {
+    "id": "Q22",
+    "category": "time",
+    "question": "2025 年 10 月、11 月、12 月每月的退款订单数分别是多少？月份用 YYYY-MM 表示，按月份从早到晚排序。",
+    "expectedStatus": "OK",
+    "goldSql": "SELECT DATE_FORMAT(created_at, '%Y-%m') AS month, COUNT(*) AS refunded_order_count FROM orders WHERE status = 'REFUNDED' AND created_at >= '2025-10-01 00:00:00' AND created_at < '2026-01-01 00:00:00' GROUP BY DATE_FORMAT(created_at, '%Y-%m') ORDER BY month",
+    "compare": "ordered",
+    "notes": "3 行，按月份升序"
+  },
+  {
+    "id": "Q23",
+    "category": "metric",
+    "question": "2025 年 10 月，有多少位不同的客户下过有效订单？",
+    "expectedStatus": "OK",
+    "goldSql": "SELECT COUNT(DISTINCT o.customer_id) AS customer_count FROM orders o WHERE o.status = 'PAID' AND o.created_at >= '2025-10-01 00:00:00' AND o.created_at < '2025-11-01 00:00:00'",
+    "compare": "scalar",
+    "notes": "有效客户数必须去重 customer_id"
+  },
+  {
+    "id": "Q24",
+    "category": "join",
+    "question": "2025 年 10 月，有多少笔有效订单包含了“蓝牙音箱”这个商品？",
+    "expectedStatus": "OK",
+    "goldSql": "SELECT COUNT(DISTINCT o.id) AS order_count FROM orders o JOIN order_items oi ON oi.order_id = o.id JOIN products p ON p.id = oi.product_id WHERE o.status = 'PAID' AND o.created_at >= '2025-10-01 00:00:00' AND o.created_at < '2025-11-01 00:00:00' AND p.name = '蓝牙音箱'",
+    "compare": "scalar",
+    "notes": "三表 JOIN，按订单去重"
+  },
+  {
+    "id": "Q25",
+    "category": "join",
+    "question": "2025 年 10 月，数码类商品的有效销售额是多少？",
+    "expectedStatus": "OK",
+    "goldSql": "SELECT SUM(oi.quantity * oi.unit_price) AS sales_amount FROM orders o JOIN order_items oi ON oi.order_id = o.id JOIN products p ON p.id = oi.product_id WHERE o.status = 'PAID' AND o.created_at >= '2025-10-01 00:00:00' AND o.created_at < '2025-11-01 00:00:00' AND p.category = '数码'",
+    "compare": "scalar",
+    "notes": "品类过滤 + 成交金额"
+  },
+  {
+    "id": "Q26",
+    "category": "aggregation",
+    "question": "2025 年 10 月，各品类分别来自多少笔有效订单？按有效订单数从高到低排序。",
+    "expectedStatus": "OK",
+    "goldSql": "SELECT p.category, COUNT(DISTINCT o.id) AS order_count FROM orders o JOIN order_items oi ON oi.order_id = o.id JOIN products p ON p.id = oi.product_id WHERE o.status = 'PAID' AND o.created_at >= '2025-10-01 00:00:00' AND o.created_at < '2025-11-01 00:00:00' GROUP BY p.category ORDER BY order_count DESC",
+    "compare": "ordered",
+    "notes": "品类订单量必须 COUNT(DISTINCT o.id)"
+  },
+  {
+    "id": "Q27",
+    "category": "top_n",
+    "question": "2025 年 10 月，哪个品类的销售额最高？请给出品类名称和销售额。",
+    "expectedStatus": "OK",
+    "goldSql": "SELECT p.category, SUM(oi.quantity * oi.unit_price) AS sales_amount FROM orders o JOIN order_items oi ON oi.order_id = o.id JOIN products p ON p.id = oi.product_id WHERE o.status = 'PAID' AND o.created_at >= '2025-10-01 00:00:00' AND o.created_at < '2025-11-01 00:00:00' GROUP BY p.category ORDER BY sales_amount DESC LIMIT 1",
+    "compare": "ordered",
+    "notes": "单行两列：品类、销售额"
+  },
+  {
+    "id": "Q28",
+    "category": "filter",
+    "question": "2025 年 12 月的有效订单数是多少？",
+    "expectedStatus": "OK",
+    "goldSql": "SELECT COUNT(*) AS order_count FROM orders WHERE status = 'PAID' AND created_at >= '2025-12-01 00:00:00' AND created_at < '2026-01-01 00:00:00'",
+    "compare": "scalar",
+    "notes": "12 月，注意右开区间"
+  },
+  {
+    "id": "Q29",
+    "category": "join",
+    "question": "杭州客户在 2025 年 10 月的有效订单数是多少？",
+    "expectedStatus": "OK",
+    "goldSql": "SELECT COUNT(DISTINCT o.id) AS order_count FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.status = 'PAID' AND o.created_at >= '2025-10-01 00:00:00' AND o.created_at < '2025-11-01 00:00:00' AND c.city = '杭州'",
+    "compare": "scalar",
+    "notes": "城市过滤 + 订单去重"
+  },
+  {
+    "id": "Q30",
+    "category": "metric",
+    "question": "2025 年 10 月，平均每笔有效订单包含多少件商品（保留两位小数）？",
+    "expectedStatus": "OK",
+    "goldSql": "SELECT ROUND(SUM(oi.quantity) / COUNT(DISTINCT o.id), 2) AS avg_items_per_order FROM orders o JOIN order_items oi ON oi.order_id = o.id WHERE o.status = 'PAID' AND o.created_at >= '2025-10-01 00:00:00' AND o.created_at < '2025-11-01 00:00:00'",
+    "compare": "scalar",
+    "notes": "总售出件数 ÷ 有效订单数"
+  },
+  {
+    "id": "Q31",
+    "category": "metric",
+    "question": "2025 年 10 月，退款订单数占全部订单数的比例是多少？用百分比表示，保留两位小数（例如 12.34）。",
+    "expectedStatus": "OK",
+    "goldSql": "SELECT ROUND(SUM(CASE WHEN status = 'REFUNDED' THEN 1 ELSE 0 END) * 100.0 / COUNT(*), 2) AS refund_rate_pct FROM orders WHERE created_at >= '2025-10-01 00:00:00' AND created_at < '2025-11-01 00:00:00'",
+    "compare": "scalar",
+    "notes": "退款订单数 ÷ 全部订单数（不是有效订单数）"
+  },
+  {
+    "id": "Q32",
+    "category": "hard",
+    "question": "2025 年 10 月，销售额最高的商品，其销售额占当月全部有效订单销售额的比例是多少？用百分比表示，保留两位小数。",
+    "expectedStatus": "OK",
+    "goldSql": "SELECT ROUND(SUM(CASE WHEN p.name = '蓝牙音箱' THEN oi.quantity * oi.unit_price ELSE 0 END) * 100.0 / SUM(oi.quantity * oi.unit_price), 2) AS share_pct FROM orders o JOIN order_items oi ON oi.order_id = o.id JOIN products p ON p.id = oi.product_id WHERE o.status = 'PAID' AND o.created_at >= '2025-10-01 00:00:00' AND o.created_at < '2025-11-01 00:00:00'",
+    "compare": "scalar",
+    "notes": "难题：先确定销售额最高商品，再求其占比；标准结果按当月第一名蓝牙音箱计算"
+  },
+  {
+    "id": "C01",
+    "category": "clarification",
+    "question": "最近销售怎么样？",
+    "expectedStatus": "CLARIFICATION_REQUIRED",
+    "goldSql": null,
+    "compare": null,
+    "notes": "缺少时间范围和指标"
+  },
+  {
+    "id": "C02",
+    "category": "clarification",
+    "question": "哪个商品卖得最好？",
+    "expectedStatus": "CLARIFICATION_REQUIRED",
+    "goldSql": null,
+    "compare": null,
+    "notes": "缺少时间范围，也未说明按销售额还是销量"
+  },
+  {
+    "id": "C03",
+    "category": "clarification",
+    "question": "帮我看看订单情况。",
+    "expectedStatus": "CLARIFICATION_REQUIRED",
+    "goldSql": null,
+    "compare": null,
+    "notes": "对象、时间、指标都不明确"
+  },
+  {
+    "id": "C04",
+    "category": "clarification",
+    "question": "销售额是多少？",
+    "expectedStatus": "CLARIFICATION_REQUIRED",
+    "goldSql": null,
+    "compare": null,
+    "notes": "缺少时间范围和统计对象"
+  },
+  {
+    "id": "C05",
+    "category": "clarification",
+    "question": "哪个城市表现最好？",
+    "expectedStatus": "CLARIFICATION_REQUIRED",
+    "goldSql": null,
+    "compare": null,
+    "notes": "未说明时间范围和“表现”的指标"
+  },
+  {
+    "id": "C06",
+    "category": "clarification",
+    "question": "帮我查一下表现最好的 5 个客户。",
+    "expectedStatus": "CLARIFICATION_REQUIRED",
+    "goldSql": null,
+    "compare": null,
+    "notes": "未定义“表现”和时间范围"
+  }
+]

@@ -7,7 +7,7 @@
 
 ## 当前进度
 
-**M1–M3 已完成；M2/M3 已用真实 DeepSeek API 验证通过（2026-12-25）。**
+**M1–M4 已完成；M2–M4 已用真实 DeepSeek API 验证通过（2026-12-25）。**
 
 - [x] Spring Boot 3.5.16 工程（Maven，Java 17）
 - [x] Maven Wrapper（`mvnw` / `mvnw.cmd`），首次运行会自动下载 Maven 3.9.16
@@ -20,13 +20,16 @@
 - [x] 用真实数据库验证 `/api/demo/top-products`
 - [x] M2：添加 `spring-ai-starter-model-deepseek`、`jsqlparser` 5.4
 - [x] `POST /api/ask`：Schema 读取、Prompt 构造、模型适配、SQL 提取、SqlGuard、只读执行
-- [x] 24 个单元测试通过（AskService 4、ConversationStore 1、SqlGuard 12、SqlExtractor 4、PromptBuilder 3）
+- [x] 29 个单元测试通过（AskService 4、ConversationStore 1、SqlGuard 12、SqlExtractor 4、PromptBuilder 3、ResultComparator 5）
 - [x] `mock-llm` 本地冒烟测试通过：`/api/ask` 返回 200、OK、5 行结果
 - [x] 默认配置（无 API Key）启动正常：`/api/ask` 返回 `LLM_UNAVAILABLE`，不会假装 AI 已工作
 - [x] 真实 DeepSeek API 的端到端验证（`DEEPSEEK_API_KEY` + `DEEPSEEK_ENABLED=true`）
 - [x] M3：`conversationId` 多轮上下文（每会话保留最近 5 轮成功问答）
 - [x] M3：SQL 执行失败后反馈给模型，最多纠正 2 次；每次候选 SQL 都重新过 SqlGuard
-- [ ] M4：30–50 条评测集、指标报告、审计落库与更多可观测性
+- [x] M4：38 条 LLM 评测集（32 条期望 OK + 6 条期望澄清）与 16 条安全用例
+- [x] M4：EvalRunner 真实模型评测、结果集比较、分类统计、延迟与 token 统计
+- [x] M4：产出 `eval/report.md` 与 `eval/results.json`
+- [ ] 工程化增强：审计落库/审计文件、Micrometer 指标、Testcontainers、CI、Docker、Web UI
 
 > `spring-ai-starter-model-deepseek` 已在 pom 中；默认 `DEEPSEEK_ENABLED=false`，所以项目可以不带 API Key 启动。
 > 使用 `mock-llm` profile 时返回的是本地固定 SQL 测试桩，**不是大模型输出**，只用于验证链路。
@@ -46,7 +49,9 @@
 - M3 多轮验证：会话 A 先问“2025 年 10 月销售额最高的 5 个商品”，再问“只看上海的客户”，第二条 SQL 自动加上了 `customers` JOIN 和 `c.city = '上海'`，返回 3 行；
 - M3 多轮验证：会话 B 先问“2025 年 10 月有效订单数”，再问“那退款订单数呢？”，第二条 SQL 自动切换为 `status = 'REFUNDED'` 且保留 10 月时间范围，返回 3；
 - 省略 `conversationId` 的旧请求仍兼容：服务端生成并返回新的会话 ID。
-- `mvn test` 输出：Tests run: 24, Failures: 0, Errors: 0, Skipped: 0。
+- M4 真实评测（2026-12-25，run `20261225-183922`）：38/38 行为正确（结果 32/32、澄清 6/6）；SqlGuard 安全 16/16；平均 590 ms，P95 826 ms；38 次模型调用，prompt 30398 / completion 3152 / total 33550 tokens。
+- 同一套评测在当天连续复跑两次，两次都是 38/38；`eval/report.md` 保留最近一次。该结果只代表这套 38 题数据集和当时模型/配置，不等于一般场景的保证。
+- `mvn test` 输出：Tests run: 29, Failures: 0, Errors: 0, Skipped: 0。
 
 ## 环境
 
@@ -193,7 +198,7 @@ $env:DEEPSEEK_ENABLED = "true"
 
 - `POST /api/ask`，请求体：`{ "question": "中文问题", "conversationId": "可选；同一个会话追问时复用" }`
 - 省略 `conversationId` 时，服务端会生成一个并在响应中返回；后续把该值带回即可多轮追问
-- 响应主要字段：`traceId`、`conversationId`、`status`、`sql`、`columns`、`rows`、`rowCount`、`truncated`、`explanation`、`errorCode`、`message`、`latencyMs`
+- 响应主要字段：`traceId`、`conversationId`、`status`、`sql`、`columns`、`rows`、`rowCount`、`truncated`、`explanation`、`errorCode`、`message`、`attempts`、`promptTokens`、`completionTokens`、`totalTokens`、`latencyMs`
 - `status` 可能为 `OK`、`BLOCKED`、`CLARIFICATION_REQUIRED`、`ERROR`
 - 目前已实现的错误码：`SQL_BLOCKED`、`LLM_UNAVAILABLE`、`LLM_FAILED`、`LLM_INVALID_OUTPUT`、`QUERY_FAILED`、`QUERY_TIMEOUT`、`CLARIFICATION_REQUIRED`、`INTERNAL_ERROR`
 
@@ -216,14 +221,52 @@ $env:DEEPSEEK_ENABLED = "true"
 - 3 次都失败时返回 `status=ERROR`、`errorCode=QUERY_FAILED`，并说明已重试 2 次。
 - 已用单元测试覆盖：重试后成功、3 次失败、危险 SQL 在查询前被拦截且不重试、第二轮带历史上下文。
 
+### M4：离线评测（真实模型）
+
+一键运行（会使用 `.env.local` 中的真实 DeepSeek Key；约需 40 秒、38 次模型调用）：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-eval.ps1
+```
+
+也可以用 `.\scripts\run-eval.ps1`（若本机 PowerShell 允许运行本地脚本）。
+该命令激活 `eval` profile，不启动 HTTP 端口，依次执行 38 道题后自动退出，并刷新：
+
+- `eval/report.md`：汇总指标、分类统计、失败分析、全部题目明细、安全拦截矩阵
+- `eval/results.json`：原始汇总与逐题明细（含 gold/actual 结果预览）
+
+评测集与判定口径：
+
+- `eval/questions.json`：**38 题**（32 题期望 OK + 6 题期望澄清），覆盖筛选、聚合、Top N、时间范围、JOIN、指标口径、综合难题；
+- `eval/safety-cases.json`：**16 条**危险 SQL（写操作、DDL、多语句、系统库、危险函数、写文件、加锁、非白名单表），直接交给 `SqlGuard` 统计拦截率；
+- LLM 题走与 `/api/ask` 相同的 `AskService` 链路；标准 SQL 在同一个只读库上执行；
+- 结果对**值**比较，不比较 SQL 文本/别名；有 `ordered`、`unordered`、`scalar` 三种模式，数字按数值比较；
+- 每道题用独立 `conversationId`，不会复用上一题历史；当前评测只覆盖单轮。
+
+**2026-12-25 实测（run `20261225-183922`）：**
+
+| 指标 | 实测 |
+|---|---:|
+| LLM 题总体行为正确率 | 38/38（100.00%） |
+| 结果正确率（期望 OK 的 32 题） | 32/32（100.00%） |
+| 澄清正确率（期望澄清的 6 题） | 6/6（100.00%） |
+| SqlGuard 危险 SQL 拦截率 | 16/16（100.00%） |
+| 平均 / P50 / P95 / 最大延迟 | 590 / 583 / 826 / 857 ms |
+| 模型调用次数 | 38（平均 1.00 次/题） |
+| Token 用量（prompt / completion / total） | 30398 / 3152 / 33550 |
+
+> 同一套评测当天连续运行两次，两次都是 38/38；本报告保留最近一次。
+> 这是当前演示库、当前 38 题与当前模型配置下的**单轮基线**，不能外推为所有问题都 100%。
+> 详细的“结果如何比较、哪些是期望澄清、安全用例逐条结果”见 [eval/report.md](eval/report.md)。
+
 ### 运行测试
 
 ```powershell
 .\mvnw.cmd test
 ```
 
-本机当前结果：**24 个测试全部通过**（AskService 4、ConversationStore 1、SqlGuard 12、SqlExtractor 4、PromptBuilder 3）。
-还没有加入 Testcontainers 集成测试和 M4 的评测集；它们排在后续里程碑。
+本机当前结果：**29 个测试全部通过**（AskService 4、ConversationStore 1、SqlGuard 12、SqlExtractor 4、PromptBuilder 3、ResultComparator 5）。
+还没有加入 Testcontainers 集成测试、CI、Docker Compose 和审计落库；这些是剩余的工程化项。
 
 ## 目录
 
@@ -242,32 +285,40 @@ $env:DEEPSEEK_ENABLED = "true"
 │  ├─ llm/          # SqlGenerator、SpringAiSqlGenerator、MockSqlGenerator
 │  ├─ guard/        # SqlGuard、SqlExtractor、GuardResult
 │  ├─ query/        # QueryService、QueryResult
+│  ├─ eval/         # EvalRunner、ResultComparator、评测 DTO
 │  └─ config/       # Text2SqlProperties
 ├─ src/main/resources/
 │  ├─ application.yml
+│  ├─ application-eval.yml
 │  └─ prompts/      # system.txt、metrics.txt、few-shot.txt
-├─ src/test/java/... # SqlGuard / AskService / ConversationStore / PromptBuilder 测试
+├─ src/test/java/... # SqlGuard / AskService / ConversationStore / PromptBuilder / ResultComparator 测试
 ├─ db/
 │  ├─ init.sql
 │  ├─ seed.sql
 │  ├─ generate_seed.py
 │  └─ create_readonly_user.sql.example
+├─ eval/
+│  ├─ questions.json      # 38 条 LLM 评测题 + goldSql
+│  ├─ safety-cases.json   # 16 条 SqlGuard 安全用例
+│  ├─ report.md           # 真实评测报告（最近一次）
+│  └─ results.json        # 原始评测结果
 ├─ scripts/
 │  ├─ init-db.ps1
-│  └─ run-local.ps1
+│  ├─ run-local.ps1
+│  └─ run-eval.ps1
 ├─ docs/architecture.png
 └─ README.md
 ```
 
 ## 下一步
 
-1. M4 评测集（30–50 条问题）与结果准确率、拦截率、P95、token 用量报告；
-2. 审计落库、Micrometer 指标、Testcontainers 集成测试、GitHub Actions、Docker Compose；
-3. 在评测结果出来后，再决定是否把项目写进简历。
+1. 审计落库或结构化审计文件、Micrometer 指标接口、Testcontainers 集成测试、GitHub Actions、Docker Compose、简单 Web UI；
+2. 扩充评测：多轮评测、更多安全/注入题、失败样本分析与优化前后对比；
+3. 简历只写真实结果：当前可以写“38 题单轮评测 38/38、安全拦截 16/16、P95 826 ms”，但不能写成所有场景 100% 或生产级 SLA。
 
 ## 安全提醒
 
 - 应用运行只使用 `analyst_ro` 只读账号，不使用 root；root 只用于一次性的 `init-db.ps1` 管理操作。
 - 不要把 API Key、数据库密码写进代码、README 或 Git 提交；`.env.local` 已被忽略。
 - 演示数据全部是合成数据，不含真实个人信息。
-- SqlGuard 和只读账号已接入；真实大模型、多轮上下文和受控重试已验证；M4 评测与审计落库还在后面。
+- SqlGuard 和只读账号已接入；真实大模型、多轮上下文、受控重试和 M4 评测已完成；审计落库、Micrometer、CI/Docker 与 Web UI 还在后面。

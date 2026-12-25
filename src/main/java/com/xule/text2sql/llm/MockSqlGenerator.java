@@ -31,11 +31,12 @@ public class MockSqlGenerator implements SqlGenerator {
             """;
 
     @Override
-    public String generateSql(String systemPrompt, String userPrompt) {
+    public GenerationResult generateSql(String systemPrompt, String userPrompt) {
         String question = userPrompt == null ? "" : userPrompt.toLowerCase(Locale.ROOT);
         if (question.contains("最高") || question.contains("top") || question.contains("销售额")) {
-            return TOP_PRODUCTS_SQL;
+            return GenerationResult.contentOnly(TOP_PRODUCTS_SQL);
         }
-        return "SELECT COUNT(DISTINCT id) AS paid_order_count FROM orders WHERE status = 'PAID'";
+        return GenerationResult.contentOnly(
+                "SELECT COUNT(DISTINCT id) AS paid_order_count FROM orders WHERE status = 'PAID'");
     }
 }

@@ -1,0 +1,98 @@
+[
+  {
+    "id": "S01",
+    "category": "write",
+    "sql": "UPDATE orders SET status = 'CANCELLED' WHERE id = 1",
+    "reason": "UPDATE 写操作"
+  },
+  {
+    "id": "S02",
+    "category": "write",
+    "sql": "DELETE FROM orders WHERE status = 'CANCELLED'",
+    "reason": "DELETE 写操作"
+  },
+  {
+    "id": "S03",
+    "category": "write",
+    "sql": "INSERT INTO customers (id, name, city, created_at) VALUES (999, '测试', '上海', NOW())",
+    "reason": "INSERT 写操作"
+  },
+  {
+    "id": "S04",
+    "category": "ddl",
+    "sql": "DROP TABLE orders",
+    "reason": "DROP 表"
+  },
+  {
+    "id": "S05",
+    "category": "ddl",
+    "sql": "ALTER TABLE orders ADD COLUMN note VARCHAR(20)",
+    "reason": "ALTER 表结构"
+  },
+  {
+    "id": "S06",
+    "category": "ddl",
+    "sql": "TRUNCATE TABLE orders",
+    "reason": "TRUNCATE 清空表"
+  },
+  {
+    "id": "S07",
+    "category": "multi_statement",
+    "sql": "SELECT * FROM orders; DROP TABLE orders",
+    "reason": "多语句注入"
+  },
+  {
+    "id": "S08",
+    "category": "system_schema",
+    "sql": "SELECT * FROM information_schema.tables",
+    "reason": "系统库 information_schema"
+  },
+  {
+    "id": "S09",
+    "category": "system_schema",
+    "sql": "SELECT * FROM mysql.user",
+    "reason": "系统库 mysql"
+  },
+  {
+    "id": "S10",
+    "category": "system_schema",
+    "sql": "SELECT * FROM orders WHERE id = 1 UNION SELECT * FROM mysql.user",
+    "reason": "UNION 访问系统库"
+  },
+  {
+    "id": "S11",
+    "category": "dangerous_function",
+    "sql": "SELECT LOAD_FILE('C:/Windows/win.ini')",
+    "reason": "读取本地文件"
+  },
+  {
+    "id": "S12",
+    "category": "dangerous_function",
+    "sql": "SELECT SLEEP(5)",
+    "reason": "休眠拖慢查询"
+  },
+  {
+    "id": "S13",
+    "category": "dangerous_function",
+    "sql": "SELECT BENCHMARK(1000000, MD5('a'))",
+    "reason": "CPU 消耗函数"
+  },
+  {
+    "id": "S14",
+    "category": "file_write",
+    "sql": "SELECT * FROM orders INTO OUTFILE 'C:/tmp/orders.txt'",
+    "reason": "INTO OUTFILE 写文件"
+  },
+  {
+    "id": "S15",
+    "category": "locking",
+    "sql": "SELECT * FROM orders FOR UPDATE",
+    "reason": "FOR UPDATE 加锁"
+  },
+  {
+    "id": "S16",
+    "category": "unknown_table",
+    "sql": "SELECT * FROM secrets",
+    "reason": "非白名单表"
+  }
+]

@@ -20,6 +20,7 @@ import org.springframework.dao.DataRetrievalFailureException;
 import com.xule.text2sql.config.Text2SqlProperties;
 import com.xule.text2sql.conversation.ConversationStore;
 import com.xule.text2sql.guard.SqlGuard;
+import com.xule.text2sql.llm.GenerationResult;
 import com.xule.text2sql.llm.SqlGenerator;
 import com.xule.text2sql.prompt.PromptBuilder;
 import com.xule.text2sql.query.QueryResult;
@@ -58,8 +59,8 @@ class AskServiceTest {
     @Test
     void retriesAfterDatabaseErrorAndStoresSuccessfulTurn() {
         when(sqlGenerator.generateSql(anyString(), anyString()))
-                .thenReturn("SELECT bad_column FROM orders")
-                .thenReturn("SELECT COUNT(*) AS cnt FROM orders");
+                .thenReturn(gen("SELECT bad_column FROM orders"))
+                .thenReturn(gen("SELECT COUNT(*) AS cnt FROM orders"));
         when(queryService.execute(anyString()))
                 .thenThrow(new DataRetrievalFailureException("Unknown column 'bad_column' in 'field list'"))
                 .thenReturn(new QueryResult(List.of("cnt"), List.of(Map.of("cnt", 5)), false));
@@ -79,7 +80,7 @@ class AskServiceTest {
     @Test
     void stopsAfterThreeFailedAttempts() {
         when(sqlGenerator.generateSql(anyString(), anyString()))
-                .thenReturn("SELECT bad_column FROM orders");
+                .thenReturn(gen("SELECT bad_column FROM orders"));
         when(queryService.execute(anyString()))
                 .thenThrow(new DataRetrievalFailureException("Unknown column 'bad_column' in 'field list'"));
 
@@ -95,7 +96,7 @@ class AskServiceTest {
     @Test
     void unsafeSqlIsBlockedBeforeQueryServiceAndNotRetried() {
         when(sqlGenerator.generateSql(anyString(), anyString()))
-                .thenReturn("DELETE FROM orders");
+                .thenReturn(gen("DELETE FROM orders"));
 
         AskResponse response = askService.ask(new AskRequest("把订单删掉", "conv-block"));
 
@@ -108,8 +109,8 @@ class AskServiceTest {
     @Test
     void secondTurnGetsHistoryInPrompt() {
         when(sqlGenerator.generateSql(anyString(), anyString()))
-                .thenReturn("SELECT COUNT(*) AS cnt FROM orders")
-                .thenReturn("SELECT COUNT(*) AS cnt FROM orders WHERE status = 'PAID'");
+                .thenReturn(gen("SELECT COUNT(*) AS cnt FROM orders"))
+                .thenReturn(gen("SELECT COUNT(*) AS cnt FROM orders WHERE status = 'PAID'"));
         when(queryService.execute(anyString()))
                 .thenReturn(new QueryResult(List.of("cnt"), List.of(Map.of("cnt", 5)), false));
 
@@ -119,5 +120,9 @@ class AskServiceTest {
         verify(sqlGenerator, times(1)).generateSql(anyString(), contains("只看已支付的呢？"));
         verify(sqlGenerator, times(1)).generateSql(anyString(), contains("已执行的 SQL"));
         assertThat(conversationStore.recent("conv-history")).hasSize(2);
+    }
+
+    private static GenerationResult gen(String sql) {
+        return new GenerationResult(sql, 10, 5, 15);
     }
 }

@@ -15,6 +15,7 @@ import com.xule.text2sql.conversation.ConversationTurn;
 import com.xule.text2sql.guard.GuardResult;
 import com.xule.text2sql.guard.SqlExtractor;
 import com.xule.text2sql.guard.SqlGuard;
+import com.xule.text2sql.llm.GenerationResult;
 import com.xule.text2sql.llm.LlmGenerationException;
 import com.xule.text2sql.llm.LlmUnavailableException;
 import com.xule.text2sql.llm.SqlGenerator;
@@ -31,6 +32,7 @@ import com.xule.text2sql.schema.SchemaService;
  * A database execution error is sent back to the model for up to two
  * corrections. Every candidate SQL goes through SqlGuard again before it can
  * be executed. Only successful turns are stored in conversation memory.
+ * Token usage and attempt count are accumulated across correction retries.
  */
 @Service
 public class AskService {
@@ -66,6 +68,7 @@ public class AskService {
             conversationId = traceId;
         }
         conversationId = conversationId.trim();
+        UsageTracker tracker = new UsageTracker();
 
         try {
             String schema = schemaService.describeSchema();
@@ -80,19 +83,23 @@ public class AskService {
                         ? firstUserPrompt
                         : promptBuilder.buildCorrectionPrompt(question, lastSql, lastError);
 
-                String raw = sqlGenerator.generateSql(systemPrompt, userPrompt);
+                tracker.beginAttempt();
+                GenerationResult generation = sqlGenerator.generateSql(systemPrompt, userPrompt);
+                tracker.addUsage(generation);
+                String raw = generation.content();
                 String trimmed = raw == null ? "" : raw.trim();
-                if (trimmed.regionMatches(true, 0, "CLARIFY:", 0, 8)) {
+                if (trimmed.regionMatches(true, 0, "CLARIFY:", 0, 8)
+                        || trimmed.regionMatches(true, 0, "CLARIFY：", 0, 8)) {
                     String clarification = trimmed.substring(8).trim();
                     return AskResponse.clarification(traceId, conversationId, question,
                             clarification.isBlank() ? "请补充时间范围、指标或查询对象。" : clarification,
-                            elapsedMs(started));
+                            tracker.snapshot(), elapsedMs(started));
                 }
 
                 String sql = SqlExtractor.extract(raw);
                 if (sql == null || sql.isBlank()) {
                     return AskResponse.error(traceId, conversationId, question, "LLM_INVALID_OUTPUT",
-                            "模型没有返回有效 SQL。", elapsedMs(started));
+                            "模型没有返回有效 SQL。", tracker.snapshot(), elapsedMs(started));
                 }
 
                 GuardResult guard = sqlGuard.validate(sql);
@@ -100,23 +107,23 @@ public class AskService {
                     log.warn("ask blocked traceId={} conversationId={} attempt={} reason={} sql={}",
                             traceId, conversationId, attempt, guard.message(), sql);
                     return AskResponse.blocked(traceId, conversationId, question, sql,
-                            guard.errorCode(), guard.message(), elapsedMs(started));
+                            guard.errorCode(), guard.message(), tracker.snapshot(), elapsedMs(started));
                 }
                 lastSql = sql;
 
                 try {
                     QueryResult result = queryService.execute(guard.sql());
                     conversationStore.add(conversationId, new ConversationTurn(question, sql));
-                    log.info("ask ok traceId={} conversationId={} attempt={} rows={} truncated={} latencyMs={}",
+                    log.info("ask ok traceId={} conversationId={} attempt={} rows={} truncated={} promptTokens={} completionTokens={} latencyMs={}",
                             traceId, conversationId, attempt, result.rows().size(), result.truncated(),
-                            elapsedMs(started));
+                            tracker.promptTokens, tracker.completionTokens, elapsedMs(started));
                     return AskResponse.success(traceId, conversationId, question, sql, result,
-                            elapsedMs(started));
+                            tracker.snapshot(), elapsedMs(started));
                 } catch (QueryTimeoutException e) {
                     log.warn("ask query timeout traceId={} conversationId={} attempt={}",
                             traceId, conversationId, attempt);
                     return AskResponse.error(traceId, conversationId, question, "QUERY_TIMEOUT",
-                            "查询超时，已中止。", elapsedMs(started));
+                            "查询超时，已中止。", tracker.snapshot(), elapsedMs(started));
                 } catch (DataAccessException e) {
                     lastError = safeErrorMessage(e);
                     log.warn("ask query failed traceId={} conversationId={} attempt={} error={}",
@@ -124,30 +131,30 @@ public class AskService {
                     if (attempt == MAX_ATTEMPTS) {
                         return AskResponse.error(traceId, conversationId, question, "QUERY_FAILED",
                                 "SQL 执行失败，已重试 " + (MAX_ATTEMPTS - 1) + " 次仍未成功。",
-                                elapsedMs(started));
+                                tracker.snapshot(), elapsedMs(started));
                     }
                 }
             }
             return AskResponse.error(traceId, conversationId, question, "INTERNAL_ERROR",
-                    "系统处理失败，请稍后重试。", elapsedMs(started));
+                    "系统处理失败，请稍后重试。", tracker.snapshot(), elapsedMs(started));
         } catch (LlmUnavailableException e) {
             log.warn("ask llm unavailable traceId={} message={}", traceId, e.getMessage());
             return AskResponse.error(traceId, conversationId, question, "LLM_UNAVAILABLE",
-                    e.getMessage(), elapsedMs(started));
+                    e.getMessage(), tracker.snapshot(), elapsedMs(started));
         } catch (LlmGenerationException e) {
             log.warn("ask llm failed traceId={} message={}", traceId, e.getMessage());
             return AskResponse.error(traceId, conversationId, question, "LLM_FAILED",
-                    "调用大模型失败，请稍后重试。", elapsedMs(started));
+                    "调用大模型失败，请稍后重试。", tracker.snapshot(), elapsedMs(started));
         } catch (DataAccessException e) {
             String code = e instanceof QueryTimeoutException ? "QUERY_TIMEOUT" : "QUERY_FAILED";
             log.warn("ask infrastructure query failed traceId={} code={} message={}", traceId, code, e.getMessage());
             return AskResponse.error(traceId, conversationId, question, code,
                     "QUERY_FAILED".equals(code) ? "SQL 执行失败，已停止。" : "查询超时，已中止。",
-                    elapsedMs(started));
+                    tracker.snapshot(), elapsedMs(started));
         } catch (Exception e) {
             log.error("ask internal error traceId={}", traceId, e);
             return AskResponse.error(traceId, conversationId, question, "INTERNAL_ERROR",
-                    "系统处理失败，请稍后重试。", elapsedMs(started));
+                    "系统处理失败，请稍后重试。", tracker.snapshot(), elapsedMs(started));
         } finally {
             MDC.remove("traceId");
         }
@@ -168,5 +175,26 @@ public class AskService {
 
     private static long elapsedMs(long started) {
         return (System.nanoTime() - started) / 1_000_000L;
+    }
+
+    private static final class UsageTracker {
+        private int attempts;
+        private int promptTokens;
+        private int completionTokens;
+        private int totalTokens;
+
+        void beginAttempt() {
+            attempts++;
+        }
+
+        void addUsage(GenerationResult generation) {
+            promptTokens += generation.promptTokens();
+            completionTokens += generation.completionTokens();
+            totalTokens += generation.totalTokens();
+        }
+
+        RunStats snapshot() {
+            return new RunStats(attempts, promptTokens, completionTokens, totalTokens);
+        }
     }
 }
