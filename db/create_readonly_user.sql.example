@@ -1,0 +1,13 @@
+-- Copy this file, replace the password placeholder with your own strong password,
+-- and run it as a MySQL administrator. Do NOT commit the real password.
+--
+--   CREATE USER IF NOT EXISTS 'analyst_ro'@'localhost'
+--     IDENTIFIED BY 'replace-with-a-strong-password';
+--   GRANT SELECT ON analytics_demo.* TO 'analyst_ro'@'localhost';
+--
+-- Then set DB_USERNAME=analyst_ro and DB_PASSWORD=<the same password>
+-- in the shell that starts the application.
+
+CREATE USER IF NOT EXISTS 'analyst_ro'@'localhost'
+  IDENTIFIED BY 'replace-with-a-strong-password';
+GRANT SELECT ON analytics_demo.* TO 'analyst_ro'@'localhost';

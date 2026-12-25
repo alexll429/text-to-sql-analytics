@@ -1,0 +1,43 @@
+spring:
+  application:
+    name: text-to-sql-analytics
+  datasource:
+    # Local demo database. Change these via environment variables, not by committing secrets.
+    url: "${DB_URL:jdbc:mysql://localhost:3306/analytics_demo?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false}"
+    username: "${DB_USERNAME:analyst_ro}"
+    password: "${DB_PASSWORD:}"
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      # Application connections use the read-only account; database privilege is the final guard.
+      read-only: true
+      maximum-pool-size: 5
+      connection-timeout: 3000
+      # Let the app start even before the database scripts have been run.
+      initialization-fail-timeout: -1
+  sql:
+    init:
+      mode: never
+
+server:
+  port: ${SERVER_PORT:8080}
+  error:
+    include-message: always
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: never
+
+# M2: after adding spring-ai-starter-model-deepseek to pom.xml, configure the model here
+# and keep the API key in an environment variable (never in this file).
+# spring:
+#   ai:
+#     deepseek:
+#       api-key: ${DEEPSEEK_API_KEY}
+#       chat:
+#         options:
+#           model: deepseek-chat

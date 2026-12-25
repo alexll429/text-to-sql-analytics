@@ -1,0 +1,27 @@
+# Maven / build
+target/
+*.class
+*.log
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+
+# Local secrets / environment
+.env
+.env.*
+!.env.example
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Data/tools kept locally
+.tools/
+*.pid
+.mysql-dev/
+db/create_readonly_user.sql
