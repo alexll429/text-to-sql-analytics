@@ -7,7 +7,7 @@
 
 ## 当前进度
 
-**M1、M2 已完成；M2 已用真实 DeepSeek API 验证通过（2026-12-25）。**
+**M1–M3 已完成；M2/M3 已用真实 DeepSeek API 验证通过（2026-12-25）。**
 
 - [x] Spring Boot 3.5.16 工程（Maven，Java 17）
 - [x] Maven Wrapper（`mvnw` / `mvnw.cmd`），首次运行会自动下载 Maven 3.9.16
@@ -20,11 +20,13 @@
 - [x] 用真实数据库验证 `/api/demo/top-products`
 - [x] M2：添加 `spring-ai-starter-model-deepseek`、`jsqlparser` 5.4
 - [x] `POST /api/ask`：Schema 读取、Prompt 构造、模型适配、SQL 提取、SqlGuard、只读执行
-- [x] 17 个单元测试通过（SqlGuard 12、SqlExtractor 4、PromptBuilder 1）
+- [x] 24 个单元测试通过（AskService 4、ConversationStore 1、SqlGuard 12、SqlExtractor 4、PromptBuilder 3）
 - [x] `mock-llm` 本地冒烟测试通过：`/api/ask` 返回 200、OK、5 行结果
 - [x] 默认配置（无 API Key）启动正常：`/api/ask` 返回 `LLM_UNAVAILABLE`，不会假装 AI 已工作
 - [x] 真实 DeepSeek API 的端到端验证（`DEEPSEEK_API_KEY` + `DEEPSEEK_ENABLED=true`）
-- [ ] M3：多轮追问、歧义澄清、错误重试增强、审计与评测
+- [x] M3：`conversationId` 多轮上下文（每会话保留最近 5 轮成功问答）
+- [x] M3：SQL 执行失败后反馈给模型，最多纠正 2 次；每次候选 SQL 都重新过 SqlGuard
+- [ ] M4：30–50 条评测集、指标报告、审计落库与更多可观测性
 
 > `spring-ai-starter-model-deepseek` 已在 pom 中；默认 `DEEPSEEK_ENABLED=false`，所以项目可以不带 API Key 启动。
 > 使用 `mock-llm` profile 时返回的是本地固定 SQL 测试桩，**不是大模型输出**，只用于验证链路。
@@ -41,7 +43,10 @@
 - 真实 DeepSeek API 验证：`POST /api/ask` 返回 200、status=OK、rowCount=5（端到端 1271 ms，服务端 latencyMs=1150）；
 - 真实 DeepSeek 聚合题“2025 年 10 月有效订单数是多少？”返回 1 行：order_count=21；
 - 真实 DeepSeek 歧义题“最近销售怎么样？”返回 `CLARIFICATION_REQUIRED`，反问时间范围和指标，没有盲目生成 SQL。
-- `mvn test` 输出：Tests run: 17, Failures: 0, Errors: 0, Skipped: 0。
+- M3 多轮验证：会话 A 先问“2025 年 10 月销售额最高的 5 个商品”，再问“只看上海的客户”，第二条 SQL 自动加上了 `customers` JOIN 和 `c.city = '上海'`，返回 3 行；
+- M3 多轮验证：会话 B 先问“2025 年 10 月有效订单数”，再问“那退款订单数呢？”，第二条 SQL 自动切换为 `status = 'REFUNDED'` 且保留 10 月时间范围，返回 3；
+- 省略 `conversationId` 的旧请求仍兼容：服务端生成并返回新的会话 ID。
+- `mvn test` 输出：Tests run: 24, Failures: 0, Errors: 0, Skipped: 0。
 
 ## 环境
 
@@ -181,13 +186,14 @@ $env:DEEPSEEK_ENABLED = "true"
 默认（未设置 `DEEPSEEK_ENABLED`）不会调用模型；`/api/ask` 会返回
 `status=ERROR`、`errorCode=LLM_UNAVAILABLE`，便于无 Key 时开发和测试。
 
-> 已用真实 DeepSeek API 验证（2026-12-25）：销售额 Top 5、有效订单数、歧义澄清三条路径均通过。
-> 验证使用临时环境变量，未写入仓库。
+> 已用真实 DeepSeek API 验证（2026-12-25）：销售额 Top 5、有效订单数、歧义澄清、多轮追问均通过。
+> Key 只保存在本机 `.env.local`（已被 Git 忽略），没有写进代码或 Git 提交。
 
 ### 接口与错误码
 
-- `POST /api/ask`，请求体：`{ "question": "中文问题" }`
-- 响应主要字段：`traceId`、`status`、`sql`、`columns`、`rows`、`rowCount`、`truncated`、`explanation`、`errorCode`、`message`、`latencyMs`
+- `POST /api/ask`，请求体：`{ "question": "中文问题", "conversationId": "可选；同一个会话追问时复用" }`
+- 省略 `conversationId` 时，服务端会生成一个并在响应中返回；后续把该值带回即可多轮追问
+- 响应主要字段：`traceId`、`conversationId`、`status`、`sql`、`columns`、`rows`、`rowCount`、`truncated`、`explanation`、`errorCode`、`message`、`latencyMs`
 - `status` 可能为 `OK`、`BLOCKED`、`CLARIFICATION_REQUIRED`、`ERROR`
 - 目前已实现的错误码：`SQL_BLOCKED`、`LLM_UNAVAILABLE`、`LLM_FAILED`、`LLM_INVALID_OUTPUT`、`QUERY_FAILED`、`QUERY_TIMEOUT`、`CLARIFICATION_REQUIRED`、`INTERNAL_ERROR`
 
@@ -200,13 +206,23 @@ $env:DEEPSEEK_ENABLED = "true"
 - 数据库查询超时 5 秒，JDBC 最大行数限制，连接使用只读账号；
 - 每个请求生成 traceId 并打日志；模型输出先尝试识别以 `CLARIFY:` 开头的澄清回复。
 
+### M3：多轮上下文与纠错重试
+
+- `ConversationStore`：按 `conversationId` 在内存中保留最近 5 轮**成功**问答（问题 + 实际执行的 SQL）；
+  只存在进程内，应用重启会清空，暂未落库。
+- 追问时 `PromptBuilder` 会把最近历史放进 user prompt；成功后才写入历史，`BLOCKED`/`ERROR`/澄清轮不写入。
+- 第一次生成的 SQL 执行失败（`DataAccessException`）时，把失败 SQL 和 MySQL 错误信息发回模型修正，最多纠正 2 次（总共最多 3 次调用）。
+- **每次重试的 SQL 都重新走 SqlGuard**；被拦截的 SQL 不会再执行。查询超时 `QUERY_TIMEOUT` 不重试。
+- 3 次都失败时返回 `status=ERROR`、`errorCode=QUERY_FAILED`，并说明已重试 2 次。
+- 已用单元测试覆盖：重试后成功、3 次失败、危险 SQL 在查询前被拦截且不重试、第二轮带历史上下文。
+
 ### 运行测试
 
 ```powershell
 .\mvnw.cmd test
 ```
 
-本机当前结果：**17 个测试全部通过**（SqlGuard 12、SqlExtractor 4、PromptBuilder 1）。
+本机当前结果：**24 个测试全部通过**（AskService 4、ConversationStore 1、SqlGuard 12、SqlExtractor 4、PromptBuilder 3）。
 还没有加入 Testcontainers 集成测试和 M4 的评测集；它们排在后续里程碑。
 
 ## 目录
@@ -220,6 +236,7 @@ $env:DEEPSEEK_ENABLED = "true"
 │  ├─ system/PingController.java
 │  ├─ demo/DemoQueryController.java
 │  ├─ ask/          # AskController、AskService、请求/响应 DTO
+│  ├─ conversation/ # ConversationStore、ConversationTurn（内存多轮上下文）
 │  ├─ schema/       # SchemaService（读 information_schema）
 │  ├─ prompt/       # PromptBuilder
 │  ├─ llm/          # SqlGenerator、SpringAiSqlGenerator、MockSqlGenerator
@@ -229,7 +246,7 @@ $env:DEEPSEEK_ENABLED = "true"
 ├─ src/main/resources/
 │  ├─ application.yml
 │  └─ prompts/      # system.txt、metrics.txt、few-shot.txt
-├─ src/test/java/... # SqlGuard / SqlExtractor / PromptBuilder 测试
+├─ src/test/java/... # SqlGuard / AskService / ConversationStore / PromptBuilder 测试
 ├─ db/
 │  ├─ init.sql
 │  ├─ seed.sql
@@ -244,14 +261,13 @@ $env:DEEPSEEK_ENABLED = "true"
 
 ## 下一步
 
-1. 多轮上下文（`conversationId`）与更完整的歧义澄清；
-2. 把数据库错误反馈给模型、最多重试 2 次（每次重试都重新过 SqlGuard）；
-3. M4 评测集（30–50 条问题）与结果准确率、拦截率、P95、token 用量报告；
-4. 审计落库、Micrometer 指标、Testcontainers 集成测试、GitHub Actions、Docker Compose。
+1. M4 评测集（30–50 条问题）与结果准确率、拦截率、P95、token 用量报告；
+2. 审计落库、Micrometer 指标、Testcontainers 集成测试、GitHub Actions、Docker Compose；
+3. 在评测结果出来后，再决定是否把项目写进简历。
 
 ## 安全提醒
 
 - 应用运行只使用 `analyst_ro` 只读账号，不使用 root；root 只用于一次性的 `init-db.ps1` 管理操作。
 - 不要把 API Key、数据库密码写进代码、README 或 Git 提交；`.env.local` 已被忽略。
 - 演示数据全部是合成数据，不含真实个人信息。
-- SqlGuard 和只读账号已经接入；但真实大模型尚未验证，且 M3 的重试/审计/评测还在后面。
+- SqlGuard 和只读账号已接入；真实大模型、多轮上下文和受控重试已验证；M4 评测与审计落库还在后面。
