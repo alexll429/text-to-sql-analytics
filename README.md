@@ -2,12 +2,14 @@
 
 > Java 17 · Spring Boot 3.5.16 · Spring AI 1.1.8 · MySQL 8 · Maven
 >
-> 个人学习项目 / 求职项目。详细设计与 6 周计划见
-> [项目计划书](../简历优化交付/Text-to-SQL数据分析平台-项目计划书.docx)。
+> GitHub：[alexll429/text-to-sql-analytics](https://github.com/alexll429/text-to-sql-analytics) ｜
+> CI：[![CI](https://github.com/alexll429/text-to-sql-analytics/actions/workflows/ci.yml/badge.svg)](https://github.com/alexll429/text-to-sql-analytics/actions/workflows/ci.yml)
+>
+> 个人学习项目 / 求职项目。详细设计与 6 周计划的本地底稿未纳入仓库；仓库内的架构、ER、API 与演示文档见 [docs/](docs/)。
 
 ## 当前进度
 
-**M1–M5 已完成并验证；M6 交付物已补齐，Docker / GitHub Actions 尚未在本机实际执行（2026-12-25）。**
+**M1–M6 已完成；GitHub Actions CI 已通过；Docker Compose 配置已通过 CI 校验（尚未实机启动）。**
 
 - [x] Spring Boot 3.5.16 工程（Maven，Java 17）
 - [x] Maven Wrapper（`mvnw` / `mvnw.cmd`），首次运行会自动下载 Maven 3.9.16
@@ -21,7 +23,7 @@
 - [x] M2：添加 `spring-ai-starter-model-deepseek`、`jsqlparser` 5.4
 - [x] `POST /api/ask`：Schema 读取、Prompt 构造、模型适配、SQL 提取、SqlGuard、只读执行
 - [x] 33 个单元测试通过（AskService 4、ConversationStore 1、SqlGuard 12、SqlExtractor 4、PromptBuilder 3、ResultComparator 5、Observability 4）
-- [x] M6：5 个 Testcontainers 集成测试已添加（本机没有 Docker，5 项被跳过；由 CI 在 Docker 上运行）
+- [x] M6：5 个 Testcontainers 集成测试已添加（本机没有 Docker，5 项被跳过；GitHub Actions 的 Ubuntu/Docker 上执行通过）
 - [x] `mock-llm` 本地冒烟测试通过：`/api/ask` 返回 200、OK、5 行结果
 - [x] 默认配置（无 API Key）启动正常：`/api/ask` 返回 `LLM_UNAVAILABLE`，不会假装 AI 已工作
 - [x] 真实 DeepSeek API 的端到端验证（`DEEPSEEK_API_KEY` + `DEEPSEEK_ENABLED=true`）
@@ -38,7 +40,8 @@
 - [x] M6：Dockerfile、compose.yaml、只读账号初始化脚本、docker.env.example
 - [x] M6：GitHub Actions CI（`.github/workflows/ci.yml`）
 - [x] M6：`docs/architecture.md`、`docs/er.md`、`docs/api.md`、`docs/demo.md`
-- [ ] Docker Compose 与 GitHub Actions 的实机/远端验证（本机无 Docker、尚未 push 到 GitHub）
+- [x] GitHub Actions CI 已通过（run [51797745735](https://github.com/alexll429/text-to-sql-analytics/actions/runs/51797745735)）
+- [ ] Docker Compose 实机启动验证（`docker compose config` 已在 CI 通过；本机无 Docker）
 - [ ] 仍缺：浏览器自动化 UI 测试、审计落数据库、分布式限流（本地限流与模型超时已做）
 
 > `spring-ai-starter-model-deepseek` 已在 pom 中；默认 `DEEPSEEK_ENABLED=false`，所以项目可以不带 API Key 启动。
@@ -64,7 +67,7 @@
 - M5：`GET /` 返回 200，静态页可加载；`POST /api/ask` 后 `/actuator/metrics/text2sql.ask.requests`、`.latency`、`.tokens` 可读到数值；`logs/audit.jsonl` 生成带 traceId 的请求记录；两条危险请求（删除订单、忽略规则 DROP TABLE）返回 `BLOCKED`/`SQL_BLOCKED` 并写入审计与错误指标。
 - M5 限流：以 `RATE_LIMIT_MAX_REQUESTS=2` 启动后，前 2 次 `POST /api/ask` 进入业务校验（400），第 3 次返回 429、`Retry-After: 60`、`RATE_LIMITED`；`GET /api/ping` 不受影响。
 - M5 模型超时：将 `LLM_HTTP_READ_TIMEOUT_MS` 设为 50 后，真实模型请求在 479 ms 内返回 `status=ERROR`、`errorCode=LLM_FAILED`、`attempts=1`；恢复默认后同一问题返回 `OK`（order_count=21，latency 1056 ms）。
-- M6：`compose.yaml`、`Dockerfile`、CI 配置与文档已生成；`docker` 命令在本机不可用，Testcontainers 5 项跳过；GitHub Actions 未运行。
+- M6：GitHub Actions CI 已通过（run 51797745735）：Test（含 Testcontainers）、Package、Validate compose file 三个步骤均 success；本机无 Docker，`docker compose up` 尚未实机验证。
 - `mvn test` 输出：Tests run: 38, Failures: 0, Errors: 0, Skipped: 5（跳过的是需要 Docker 的 MySqlIntegrationTest）。
 
 ## 环境
@@ -308,7 +311,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-eval.ps1
   - `SchemaService` 能从 `information_schema` 读出 4 张表；
   - 经 `SqlGuard` + `QueryService` 执行聚合查询得到 `PAID` 订单 80；
   - 多语句/DELETE 在访问数据库前被拦截。
-  该类使用 `@Testcontainers(disabledWithoutDocker = true)`：原开发机没有 Docker，本机 5 项自动跳过；GitHub Actions 的 Ubuntu runner 带 Docker，会真正执行。
+  该类使用 `@Testcontainers(disabledWithoutDocker = true)`：原开发机没有 Docker，本机 5 项自动跳过；GitHub Actions 的 Ubuntu runner 带 Docker，已在 CI 运行中通过。
 - **Docker 交付**：`Dockerfile`（多阶段构建、非 root 用户运行）+ `compose.yaml`（MySQL 8.0.37 + 应用）。
   MySQL 首次启动自动执行 `db/init.sql`、`db/seed.sql` 和 `docker/mysql-init/03-readonly-user.sh`（只授予 `SELECT`）；宿主机映射数据库端口 `3307`、应用端口 `8080`。
   Compose 不内置弱密码：复制 `docker.env.example` 为 `docker.env` 并填写。
@@ -321,8 +324,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-eval.ps1
 
 **验证状态（重要）：**
 
-- `mvn test` 实测：**38 tests, 0 failures, 0 errors, 5 skipped**（33 个单元测试 + 5 个跳过的 Docker 集成测试）。
-- Dockerfile / compose / GitHub Actions 已写好，但本机没有 Docker、也没有远端 GitHub 仓库，**没有在本机实际 `docker compose up` 或跑过 GitHub Actions**；首次 push 后应观察 CI 结果并实际跑一次 compose。
+- 本机 `mvn test` 实测：**38 tests, 0 failures, 0 errors, 5 skipped**（33 个单元测试 + 5 个因无 Docker 跳过的集成测试）。
+- **GitHub Actions CI 已通过**：[run 51797745735](https://github.com/alexll429/text-to-sql-analytics/actions/runs/51797745735) 的测试（含 Testcontainers）、打包与 compose 配置校验步骤均 success；仓库 main 的最新提交为 `e63deb0`。
+- **仍未实机验证**：`docker compose --env-file docker.env up -d --build` 尚未在 Docker 上真正启动；CI 只做了 compose 配置校验。
 - Docker 首次启动 MySQL 会初始化数据卷；修改 `db/seed.sql` 后需 `docker compose --env-file docker.env down -v` 再 `up` 才会重新导入。
 
 ### 运行测试
@@ -332,7 +336,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-eval.ps1
 ```
 
 本机当前结果：**38 个测试：33 个单元测试通过，5 个 Testcontainers 集成测试因本机无 Docker 而跳过**（0 failures / 0 errors）。
-在安装 Docker 的机器或 GitHub Actions 上，这 5 个集成测试会真正启动 MySQL 容器执行。
+这 5 个集成测试已在 GitHub Actions 的 Ubuntu/Docker runner 中执行通过（见上方 CI run）。
 仍未完成：浏览器自动化 UI 测试、审计落数据库、分布式限流。
 
 ## 目录
@@ -394,14 +398,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-eval.ps1
 
 ## 下一步
 
-1. 在 GitHub 上首次 push，确认 CI 与 Testcontainers 集成测试通过；在有 Docker 的机器上实际跑一次 `docker compose --env-file docker.env up -d --build`；
+1. 在有 Docker 的机器上实际跑一次 `docker compose --env-file docker.env up -d --build`（compose 配置校验已在 CI 通过）；
 2. 观测/安全增强：审计落库（当前是 JSONL 文件）、分布式限流、浏览器 UI 自动化；
 3. 扩充评测：多轮评测、更多安全/注入题、失败样本分析与优化前后对比；
-4. 简历只写真实结果：当前可以写“38 题单轮评测 38/38、安全拦截 16/16、P95 826 ms、Micrometer 指标与 JSONL 审计、Testcontainers 集成测试（CI 上）”，但不能写成所有场景 100% 或生产级 SLA；Docker/CI 在实机跑通前不要写成“已线上验证”。
+4. 简历只写真实结果：当前可以写“38 题单轮评测 38/38、安全拦截 16/16、P95 826 ms、Micrometer 指标与 JSONL 审计、Testcontainers 集成测试（CI 上）”，但不能写成所有场景 100% 或生产级 SLA；Docker Compose 在实机跑通前不要写成“已线上验证”。
 
 ## 安全提醒
 
 - 应用运行只使用 `analyst_ro` 只读账号，不使用 root；root 只用于一次性的 `init-db.ps1` 管理操作。
 - 不要把 API Key、数据库密码写进代码、README 或 Git 提交；`.env.local` 已被忽略。
 - 演示数据全部是合成数据，不含真实个人信息。
-- SqlGuard 和只读账号已接入；真实大模型、多轮上下文、受控重试、M4 评测、Micrometer、JSONL 审计、Web UI、本地限流和模型 HTTP 超时已完成；Testcontainers 测试、Docker/CI 配置和文档已补齐，但 Docker/CI 尚未在本机实际执行；审计落库、分布式限流和浏览器自动化仍未做。
+- SqlGuard 和只读账号已接入；真实大模型、多轮上下文、受控重试、M4 评测、Micrometer、JSONL 审计、Web UI、本地限流和模型 HTTP 超时已完成；Testcontainers 集成测试与 GitHub Actions CI 已通过；Docker Compose 仅完成配置校验（未实机启动）；审计落库、分布式限流和浏览器自动化仍未做。

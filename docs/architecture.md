@@ -90,4 +90,4 @@ flowchart LR
 - 容器演示：`compose.yaml` 启动 MySQL 8.0.37 + 应用；MySQL 首次初始化执行 `db/init.sql`、`db/seed.sql` 和只读账号脚本。
 - CI：`.github/workflows/ci.yml` 在 ubuntu-latest 运行 `./mvnw test`（含 Docker 上的 Testcontainers 集成测试）、打包和 compose 配置校验。
 
-> Docker 容器与 GitHub Actions 已提供配置；原开发环境没有 Docker，因此这两项未在本机实际执行，详见 README 的“验证状态”。
+> GitHub Actions CI 已通过（含 Testcontainers 集成测试与 compose 配置校验，run 51797745735）。原开发机没有 Docker，因此 `docker compose up` 尚未实机启动；详见 README 的“验证状态”。

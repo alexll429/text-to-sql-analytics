@@ -78,7 +78,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-eval.ps1
 预期：约 40 秒后输出 `EVAL COMPLETE ...`，并刷新 `eval/report.md` 与 `eval/results.json`。
 当前基线（2026-12-25，run `20261225-183922`）：38 题总体行为 38/38，P95 826 ms，16/16 安全用例被拦截，token 总量 33550。
 
-## 8. Docker Compose（配置已提供；原开发环境无 Docker，未本机验证）
+## 8. Docker Compose（配置已通过 CI 校验；本机无 Docker，尚未实机启动）
 
 ```powershell
 Copy-Item docker.env.example docker.env
